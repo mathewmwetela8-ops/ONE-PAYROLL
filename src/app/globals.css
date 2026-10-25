@@ -1,28 +1,15 @@
 @import "tailwindcss";
+@import "./brand.css";
 
 @theme {
   --color-brand: #2fcb74;
-  --color-brand-dark: #1e9e57;
+  --color-brand-dark: #1a8a4c;
   --color-forest: #0e3b2e;
   --color-sun: #ffc72c;
-  --color-mist: #f4fbf7;
-  --color-line: #d3eadd;
+  --color-mist: #eef9f2;
+  --color-line: #cfeadb;
   --color-ink: #0e3b2e;
   --color-muted: #3d5f55;
   --color-danger: #c0392b;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-}
-
-body {
-  background: #ffffff;
-  color: var(--color-ink);
-}
-
-@media print {
-  .no-print {
-    display: none !important;
-  }
-  body {
-    background: #fff;
-  }
 }

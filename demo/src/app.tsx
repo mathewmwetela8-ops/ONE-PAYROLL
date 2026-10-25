@@ -41,7 +41,17 @@ import {
   type State,
   type Worker,
 } from "./store";
-import { Badge, Button, Card, Empty, Field, Input, LOGO_WHITE, MARK, Money, Notice, PageHeader, Select, Stat, buttonClass, cx } from "./ui";
+import { payslipFileName, payslipsPdf, type PayslipDoc } from "../../src/pdf/payslip";
+import { Badge, Button, Card, Empty, Field, ICONS, Icon, Input, Money, Notice, PageHeader, Select, Stat, buttonClass, cx } from "./ui";
+import {
+  CelebrateIllustration,
+  HeroIllustration,
+  Mark,
+  PayIllustration,
+  RegisterIllustration,
+  ReturnsIllustration,
+  TeamIllustration,
+} from "./illus";
 
 // ---------- helpers ----------
 
@@ -174,6 +184,63 @@ function useFileOffer() {
   return { offer, panel };
 }
 
+/** Saves a PDF through the viewer when allowed, otherwise as a normal browser download. */
+async function savePdf(filename: string, bytes: Uint8Array): Promise<"saved" | "declined"> {
+  const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+  const d = await getDownloads();
+  if (d) {
+    try {
+      await d.save({ filename, data: blob });
+      return "saved";
+    } catch {
+      return "declined";
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return "saved";
+}
+
+/** Opens the print dialog. Some previews block printing; then nothing fires and we say so. */
+function tryPrint(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let fired = false;
+    const on = () => (fired = true);
+    window.addEventListener("beforeprint", on, { once: true });
+    try {
+      window.print();
+    } catch {
+      // Blocked: reported below.
+    }
+    setTimeout(() => {
+      window.removeEventListener("beforeprint", on);
+      resolve(fired);
+    }, 600);
+  });
+}
+
+function slipDoc(s: State, p: State["payslips"][number]): PayslipDoc {
+  const run = s.runs.find((r) => r.id === p.runId)!;
+  const w = s.workers.find((x) => x.id === p.workerId)!;
+  return {
+    businessName: s.business.name,
+    businessTpin: s.business.tpin,
+    workerName: name(w),
+    jobTitle: w.jobTitle,
+    nrc: w.nrc,
+    napsaNo: w.napsaNo,
+    period: runPeriod(run),
+    payDate: longDate(run.payDate),
+    payMethod: payMethodLabel(p.payMethod) + (w.msisdn ? ` ${formatMsisdn(w.msisdn)}` : ""),
+    reference: run.reference,
+    result: p.result,
+  };
+}
+
 // ---------- shell ----------
 
 const NAV: { view: View["name"]; label: string; icon: string; match: View["name"][] }[] = [
@@ -244,37 +311,41 @@ export function App() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-20 bg-forest">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
-          <button onClick={() => go({ name: "home" })} className="shrink-0" aria-label="OnePayroll home">
-            <img src={LOGO_WHITE} alt="OnePayroll" className="h-7 w-auto" />
+      <header className="sticky top-[env(safe-area-inset-top,0px)] z-20 hero">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
+          <button onClick={() => go({ name: "home" })} className="flex shrink-0 items-center gap-2" aria-label="OnePayroll home">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,.8),0_4px_10px_-4px_rgba(14,59,46,.5)] ring-1 ring-white/60">
+              <Mark className="h-8 w-8" />
+            </span>
+            <span className="text-xl font-extrabold tracking-tight text-forest">
+              One<span className="text-white [text-shadow:0_1px_0_rgba(14,59,46,.35)]">Payroll</span>
+            </span>
           </button>
-          <nav className="hidden gap-1 md:flex" aria-label="Main">
+          <nav className="hidden gap-1 rounded-2xl bg-white/25 p-1 ring-1 ring-white/50 md:flex" aria-label="Main">
             {NAV.map((n) => (
               <button
                 key={n.view}
                 onClick={() => go({ name: n.view } as View)}
                 className={cx(
-                  "rounded-lg px-3 py-2 text-sm font-bold",
-                  n.match.includes(view.name) ? "bg-white/15 text-white" : "text-white/75 hover:text-white",
+                  "rounded-xl px-3.5 py-2 text-sm font-extrabold transition",
+                  n.match.includes(view.name)
+                    ? "bg-white text-forest shadow-[0_4px_10px_-4px_rgba(14,59,46,.5)]"
+                    : "text-forest/80 hover:bg-white/40",
                 )}
               >
                 {n.label}
               </button>
             ))}
           </nav>
-          <button
-            onClick={() => go({ name: "settings" })}
-            className="min-w-0 truncate text-sm font-semibold text-white/80 hover:text-white"
-          >
-            <span className="hidden sm:inline">{s.business.name}</span>
+          <button onClick={() => go({ name: "settings" })} className="btn btn-ghost min-h-9 min-w-0 px-3 text-xs">
+            <span className="hidden max-w-40 truncate sm:inline">{s.business.name}</span>
             <span className="sm:hidden">Settings</span>
           </button>
         </div>
-        <div className="h-1 bg-sun" />
+        <div className="h-1.5 bg-gradient-to-r from-sun via-[#ffe07a] to-sun" />
       </header>
-      <div className="bg-sun/30 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-xs">
+      <div className="pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pt-3">
+        <div className="glass mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border-sun/60 bg-[#fff6d6]/80 px-3 py-2 text-xs">
           <span>
             <strong>Test version.</strong> Sample data. Anything you change stays on this device. Approval PIN is{" "}
             <strong>{s.business.pin}</strong>.
@@ -287,7 +358,7 @@ export function App() {
           />
         </div>
       </div>
-      <main className="mx-auto w-full max-w-6xl flex-1 pb-28 pt-6 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] md:pb-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 pb-32 pt-5 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] md:pb-10">
         {view.name === "home" && <Home ctx={ctx} />}
         {view.name === "workers" && <Workers ctx={ctx} former={view.former} />}
         {view.name === "worker" && <WorkerDetail ctx={ctx} id={view.id} />}
@@ -303,33 +374,26 @@ export function App() {
         OnePayroll Solutions · Designed and hosted by One Digital
       </footer>
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] md:hidden"
+        className="glass fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
         aria-label="Main"
       >
-        {NAV.map((n) => (
-          <button
-            key={n.view}
-            onClick={() => go({ name: n.view } as View)}
-            className={cx(
-              "flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold",
-              n.match.includes(view.name) ? "text-brand-dark" : "text-muted",
-            )}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+        {NAV.map((n) => {
+          const on = n.match.includes(view.name);
+          return (
+            <button
+              key={n.view}
+              onClick={() => go({ name: n.view } as View)}
+              className={cx(
+                "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-extrabold transition active:scale-95",
+                on ? "btn-primary" : "text-muted",
+              )}
+              aria-current={on ? "page" : undefined}
             >
-              <path d={n.icon} />
-            </svg>
-            {n.label}
-          </button>
-        ))}
+              <Icon d={n.icon} className="h-5 w-5" />
+              {n.label}
+            </button>
+          );
+        })}
       </nav>
     </div>
   );
@@ -384,94 +448,157 @@ function Home({ ctx }: { ctx: Ctx }) {
   const runs = [...s.runs].sort((a, b) => (a.payDate < b.payDate ? 1 : a.payDate > b.payDate ? -1 : b.createdAt - a.createdAt)).slice(0, 5);
   const thisMonthRun = s.runs.find((r) => r.kind === "monthly" && r.periodStart === `${month}-01`);
 
+  const openPayroll = () => go(thisMonthRun ? { name: "run", id: thisMonthRun.id } : { name: "runNew", kind: "monthly" });
+  const owedThisWeek = sum(
+    casuals.map((w) =>
+      sum(
+        casualEarnings(
+          s.register.filter((e) => e.workerId === w.id && !e.runId && e.date >= weekStart(today)),
+          { dailyRate: w.dailyRate, pieceRates: w.pieceRates, overtimeHourly: w.overtimeHourly },
+        ).map((l) => l.amount),
+      ),
+    ),
+  );
+  const steps = [
+    {
+      icon: ICONS.clipboard,
+      text: "Tick who worked on today's register, or quick-add a casual.",
+      cta: "Open register",
+      go: () => go({ name: "register" }),
+    },
+    {
+      icon: ICONS.coins,
+      text: `Pay casuals for this week, then approve with PIN ${s.business.pin}.`,
+      cta: "Pay casuals",
+      go: () => go({ name: "runNew", kind: "casual" }),
+    },
+    {
+      icon: ICONS.play,
+      text: `Run ${monthName(month)} payroll, add overtime for Peter, approve, then open a payslip.`,
+      cta: "Run payroll",
+      go: openPayroll,
+    },
+    {
+      icon: ICONS.calendar,
+      text: "See what is due to ZRA, NAPSA and NHIMA by the 10th.",
+      cta: "Returns",
+      go: () => go({ name: "returns" }),
+    },
+  ];
+
   return (
     <>
-      <div className="mb-5">
-        <p className="text-sm font-semibold text-muted">{longDate(today)}</p>
-        <h1 className="text-2xl font-extrabold tracking-tight">{s.business.name}</h1>
-      </div>
-      <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-        <Button
-          className="h-auto py-4"
-          onClick={() => go(thisMonthRun ? { name: "run", id: thisMonthRun.id } : { name: "runNew", kind: "monthly" })}
-        >
-          Run payroll
-        </Button>
-        <Button variant="dark" className="h-auto py-4" onClick={() => go({ name: "register" })}>
-          Today's register
-        </Button>
-        <Button variant="ghost" className="h-auto py-4" onClick={() => go({ name: "workerNew" })}>
-          Add worker
-        </Button>
-      </div>
-      <Card title="Try this" className="mb-4">
-        <ol className="list-decimal space-y-1.5 pl-5 text-sm">
-          <li>
-            Open{" "}
-            <button className="font-bold underline" onClick={() => go({ name: "register" })}>
-              today's register
-            </button>{" "}
-            and tick who worked, or quick-add a casual.
-          </li>
-          <li>
-            <button className="font-bold underline" onClick={() => go({ name: "runNew", kind: "casual" })}>
-              Pay casuals
-            </button>{" "}
-            for this week, then approve with PIN {s.business.pin}.
-          </li>
-          <li>
-            Run{" "}
-            <button
-              className="font-bold underline"
-              onClick={() => go(thisMonthRun ? { name: "run", id: thisMonthRun.id } : { name: "runNew", kind: "monthly" })}
-            >
-              {monthName(month)} payroll
-            </button>
-            , add overtime for Peter, approve, then open a payslip.
-          </li>
-          <li>
-            See what is due by the 10th under{" "}
-            <button className="font-bold underline" onClick={() => go({ name: "returns" })}>
-              Returns
-            </button>
-            .
-          </li>
-        </ol>
-      </Card>
+      <section className="hero rise relative mb-4 overflow-hidden rounded-[28px] p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/15" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-sun/25 blur-2xl" />
+        <div className="relative grid items-center gap-4 md:grid-cols-[1.1fr_1fr]">
+          <div>
+            <p className="text-sm font-bold text-forest/75">{longDate(today)}</p>
+            <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-forest [text-wrap:balance] sm:text-4xl">
+              Pay everyone in one tap.
+            </h1>
+            <p className="mt-2 max-w-md text-sm font-semibold text-forest/80">
+              {s.business.name}: {staff.length} staff and {casuals.length} casual workers, paid to Airtel, MTN, Zamtel or the bank.
+            </p>
+            <div className="mt-5 grid grid-cols-3 gap-2 sm:max-w-md sm:gap-3">
+              <button className="btn btn-sun ring h-auto flex-col gap-1.5 py-3.5 text-[13px]" onClick={openPayroll}>
+                <span className="icon-chip dark h-8 w-8">
+                  <Icon d={ICONS.play} />
+                </span>
+                Run payroll
+              </button>
+              <button className="btn btn-dark h-auto flex-col gap-1.5 py-3.5 text-[13px]" onClick={() => go({ name: "register" })}>
+                <span className="icon-chip h-8 w-8">
+                  <Icon d={ICONS.clipboard} />
+                </span>
+                Register
+              </button>
+              <button className="btn btn-ghost h-auto flex-col gap-1.5 py-3.5 text-[13px]" onClick={() => go({ name: "workerNew" })}>
+                <span className="icon-chip sun h-8 w-8">
+                  <Icon d={ICONS.userPlus} />
+                </span>
+                Add worker
+              </button>
+            </div>
+          </div>
+          <HeroIllustration className="mx-auto w-full max-w-[420px]" />
+        </div>
+      </section>
+
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Staff" value={staff.length} sub={`${staff.filter((w) => w.type === "contract").length} on contract`} />
-        <Stat label="Casual workers" value={casuals.length} sub={`${present} on today's register`} />
-        <Stat label="Next pay day" value={longDate(payDay).replace(/ \d{4}$/, "")} sub="Monthly staff" />
-        <Stat label="Due by the 10th" value={<Money n={due.totalToRemit} />} sub={`For ${monthName(dueMonth)}`} tone="sun" />
+        <Stat
+          icon={<Icon d={ICONS.users} />}
+          label="Staff"
+          value={staff.length}
+          sub={`${staff.filter((w) => w.type === "contract").length} on contract`}
+        />
+        <Stat
+          icon={<Icon d={ICONS.hardhat} />}
+          label="Casuals"
+          value={casuals.length}
+          sub={
+            <>
+              {present} on today's register · <Money n={owedThisWeek} /> owed
+            </>
+          }
+        />
+        <Stat icon={<Icon d={ICONS.calendar} />} label="Next pay day" value={longDate(payDay).replace(/ \d{4}$/, "")} sub="Monthly staff" />
+        <Stat
+          icon={<Icon d={ICONS.coins} />}
+          label="Due by the 10th"
+          value={<Money n={due.totalToRemit} />}
+          sub={`For ${monthName(dueMonth)}`}
+          tone="sun"
+        />
       </div>
-      <Card
-        title="Recent pay runs"
-        action={
-          <button className="text-sm font-bold text-brand-dark" onClick={() => go({ name: "runs" })}>
-            See all
-          </button>
-        }
-      >
-        {runs.length === 0 ? (
-          <p className="text-sm text-muted">No pay runs yet.</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {runs.map((r) => (
-              <li key={r.id}>
-                <button
-                  onClick={() => go({ name: "run", id: r.id })}
-                  className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm hover:underline"
-                >
-                  <span>
-                    <span className="font-bold">{r.reference}</span> <span className="text-muted">· {longDate(r.payDate)}</span>
-                  </span>
-                  <Badge tone={statusTone[r.status]}>{r.status}</Badge>
+
+      <div className="mb-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <Card title="Try the test drive">
+          <ol className="space-y-2.5">
+            {steps.map((st, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/60 p-2.5 ring-1 ring-white sm:flex-nowrap">
+                <span className={cx("icon-chip h-9 w-9 shrink-0", i % 2 === 1 && "sun")}>
+                  <Icon d={st.icon} />
+                </span>
+                <span className="min-w-0 flex-1 basis-48 text-sm">
+                  <span className="font-extrabold text-brand-dark">Step {i + 1}.</span> {st.text}
+                </span>
+                <button className="btn btn-ghost min-h-9 w-full shrink-0 px-3 text-xs sm:w-auto" onClick={st.go}>
+                  {st.cta}
                 </button>
               </li>
             ))}
-          </ul>
-        )}
-      </Card>
+          </ol>
+        </Card>
+        <Card
+          title="Recent pay runs"
+          action={
+            <button className="text-sm font-bold text-brand-dark" onClick={() => go({ name: "runs" })}>
+              See all
+            </button>
+          }
+        >
+          {runs.length === 0 ? (
+            <p className="text-sm text-muted">No pay runs yet.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {runs.map((r) => (
+                <li key={r.id}>
+                  <button
+                    onClick={() => go({ name: "run", id: r.id })}
+                    className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm hover:underline"
+                  >
+                    <span>
+                      <span className="font-bold">{r.reference}</span> <span className="text-muted">· {longDate(r.payDate)}</span>
+                    </span>
+                    <Badge tone={statusTone[r.status]}>{r.status}</Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
     </>
   );
 }
@@ -487,6 +614,7 @@ function Workers({ ctx, former }: { ctx: Ctx; former?: boolean }) {
   return (
     <>
       <PageHeader
+        art={<TeamIllustration className="h-32 w-auto sm:h-36" />}
         title="Workers"
         sub={`${list.length} ${former ? "former" : "active"} worker${list.length === 1 ? "" : "s"}`}
         action={
@@ -509,14 +637,24 @@ function Workers({ ctx, former }: { ctx: Ctx; former?: boolean }) {
       {list.length === 0 ? (
         <Empty title={former ? "No former workers" : "No workers yet"} />
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+        <ul className="glass rise divide-y divide-line overflow-hidden rounded-3xl">
           {list.map((w) => (
             <li key={w.id}>
               <button
                 onClick={() => go({ name: "worker", id: w.id })}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-mist"
+                className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-white/70"
               >
-                <div className="min-w-0">
+                <span
+                  className={cx(
+                    "icon-chip h-11 w-11 shrink-0 rounded-full text-sm font-extrabold",
+                    w.type === "casual" ? "sun" : w.type === "contract" ? "dark" : "",
+                  )}
+                  aria-hidden="true"
+                >
+                  {w.firstName[0]}
+                  {w.lastName[0]}
+                </span>
+                <div className="min-w-0 flex-1">
                   <div className="truncate font-bold">{name(w)}</div>
                   <div className="truncate text-sm text-muted">
                     {w.jobTitle ?? `Paid ${w.payFrequency}`} · {payMethodLabel(w.payMethod)}
@@ -816,7 +954,11 @@ function WorkerForm({
 function WorkerNew({ ctx, type }: { ctx: Ctx; type?: Worker["type"] }) {
   return (
     <>
-      <PageHeader title={type === "casual" ? "Add a casual worker" : "Add a worker"} sub="Name, phone and NRC are enough to get started." />
+      <PageHeader
+        art={type === "casual" ? <RegisterIllustration className="h-28 w-auto" /> : <TeamIllustration className="h-28 w-auto" />}
+        title={type === "casual" ? "Add a casual worker" : "Add a worker"}
+        sub="Name, phone and NRC are enough to get started."
+      />
       <Card>
         <WorkerForm
           defaultType={type}
@@ -1121,6 +1263,7 @@ function Register({ ctx, date: dateParam }: { ctx: Ctx; date?: string }) {
   return (
     <>
       <PageHeader
+        art={<RegisterIllustration className="h-32 w-auto sm:h-36" />}
         title="Daily register"
         sub="Tick who worked. Pay them today, at the end of the week, or at month end."
         action={<Button onClick={() => go({ name: "runNew", kind: "casual", end: date })}>Pay casuals</Button>}
@@ -1297,6 +1440,7 @@ function Runs({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <PageHeader
+        art={<PayIllustration className="h-32 w-auto sm:h-36" />}
         title="Pay runs"
         sub="Monthly payroll for staff, and pay-outs for casual workers."
         action={
@@ -1311,14 +1455,14 @@ function Runs({ ctx }: { ctx: Ctx }) {
       {runs.length === 0 ? (
         <Empty title="No pay runs yet" />
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+        <ul className="glass rise divide-y divide-line overflow-hidden rounded-3xl">
           {runs.map((r) => {
             const slips = s.payslips.filter((p) => p.runId === r.id);
             return (
               <li key={r.id}>
                 <button
                   onClick={() => go({ name: "run", id: r.id })}
-                  className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-mist"
+                  className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-white/70"
                 >
                   <div>
                     <div className="font-bold">
@@ -1394,7 +1538,11 @@ function RunNew({ ctx, kind, end }: { ctx: Ctx; kind: "monthly" | "casual"; end?
   });
   return kind === "casual" ? (
     <>
-      <PageHeader title="Pay casual workers" sub="Pays every casual on the register for these days who has not been paid yet." />
+      <PageHeader
+        art={<RegisterIllustration className="h-28 w-auto" />}
+        title="Pay casual workers"
+        sub="Pays every casual on the register for these days who has not been paid yet."
+      />
       <Card className="max-w-lg">
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -1418,6 +1566,7 @@ function RunNew({ ctx, kind, end }: { ctx: Ctx; kind: "monthly" | "casual"; end?
   ) : (
     <>
       <PageHeader
+        art={<PayIllustration className="h-28 w-auto" />}
         title="Run monthly payroll"
         sub="Pays permanent and contract staff. Joiners and leavers are paid for the days they worked."
       />
@@ -1851,6 +2000,12 @@ function RunDetail({ ctx, id }: { ctx: Ctx; id: string }) {
             </>
           ) : (
             <Card title="Pay your workers">
+              <div className="-mt-2 mb-2 flex items-center gap-3 rounded-2xl bg-brand/10 p-2 pr-3">
+                <CelebrateIllustration className="h-20 w-auto shrink-0" />
+                <p className="text-sm font-bold text-forest">
+                  {run.status === "paid" ? "Everyone is paid. Nice work." : "Payroll approved. Now send the money."}
+                </p>
+              </div>
               <p className="mb-3 text-sm text-muted">
                 Get a bulk payment file for each wallet or bank, and upload it in your business account. Live payouts switch on once the
                 payment partner is connected.
@@ -1877,6 +2032,14 @@ function RunDetail({ ctx, id }: { ctx: Ctx; id: string }) {
               <Button variant="ghost" className="mt-3 min-h-9 px-3 text-xs" onClick={registerFile}>
                 Payroll register (Excel)
               </Button>
+              <div className="mt-3 rounded-2xl bg-white/60 p-3 ring-1 ring-white">
+                <p className="mb-2 text-xs font-bold text-muted">All {rows.length} payslips in one PDF, one page each, ready to print</p>
+                <PayslipActions
+                  compact
+                  docs={() => rows.map(({ p }) => slipDoc(s, p))}
+                  filename={`payslips-${run.reference.toLowerCase()}.pdf`}
+                />
+              </div>
               {approve.msg}
               {run.status === "approved" ? (
                 <Button
@@ -1921,14 +2084,14 @@ function PayslipView({ ctx, id }: { ctx: Ctx; id: string }) {
   const w = s.workers.find((x) => x.id === p.workerId)!;
   const r = p.result;
   return (
-    <main className="min-h-full bg-mist pb-8 pt-4 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
-      <div className="mx-auto mb-3 flex max-w-xl items-center justify-between gap-2">
+    <main className="min-h-full pb-8 pt-4 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
+      <div className="no-print mx-auto mb-3 flex max-w-xl items-center justify-between gap-2">
         <Button variant="ghost" onClick={() => go({ name: "run", id: run.id })}>
-          ← Back to {run.reference}
+          ← {run.reference}
         </Button>
         <span className="text-xs text-muted">What {w.firstName} sees on their phone</span>
       </div>
-      <article className="mx-auto max-w-xl overflow-hidden rounded-3xl border border-line bg-white shadow-sm">
+      <article className="glass mx-auto max-w-xl overflow-hidden rounded-3xl bg-white/90 print:rounded-none print:border-0 print:shadow-none">
         <header className="bg-forest px-6 py-5 text-white">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -1936,7 +2099,9 @@ function PayslipView({ ctx, id }: { ctx: Ctx; id: string }) {
               <h1 className="mt-1 text-xl font-extrabold">{s.business.name}</h1>
               {s.business.tpin && <div className="text-xs text-white/70">TPIN {s.business.tpin}</div>}
             </div>
-            <img src={MARK} alt="" className="h-10 w-10 rounded-xl bg-white p-1" />
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-b from-[#6ae6a1] to-brand shadow-[inset_0_1px_0_rgba(255,255,255,.7)]">
+              <Mark className="h-10 w-10" />
+            </span>
           </div>
         </header>
         <div className="h-1 bg-sun" />
@@ -2005,10 +2170,52 @@ function PayslipView({ ctx, id }: { ctx: Ctx; id: string }) {
             <Row label="NAPSA employer share" value={r.napsaEmployer} muted />
             <Row label="NHIMA employer share" value={r.nhimaEmployer} muted />
           </section>
-          <p className="border-t border-line pt-4 text-xs text-muted">Ref {run.reference} · Made with OnePayroll by One Digital</p>
+          <div className="border-t border-line pt-4">
+            <PayslipActions docs={() => [slipDoc(s, p)]} filename={payslipFileName(name(w), run.reference)} />
+            <p className="mt-3 text-xs text-muted">Ref {run.reference} · Made with OnePayroll by One Digital</p>
+          </div>
         </div>
       </article>
     </main>
+  );
+}
+
+/** Download as PDF, or print. In this preview printing can be blocked, so the PDF is the fallback. */
+function PayslipActions({ docs, filename, compact }: { docs: () => PayslipDoc[]; filename: string; compact?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const download = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await savePdf(filename, await payslipsPdf(docs()));
+      setMsg(r === "saved" ? { kind: "ok", text: `Saved ${filename}` } : { kind: "error", text: "The download was cancelled." });
+    } catch (e) {
+      setMsg({ kind: "error", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const print = async () => {
+    setMsg(null);
+    if (!(await tryPrint()))
+      setMsg({ kind: "error", text: "Printing is blocked in this preview. Download the PDF and print it from your phone or computer." });
+  };
+  const size = compact ? "min-h-9 px-3 text-xs" : "";
+  return (
+    <div className="no-print">
+      <div className={cx("grid gap-2", compact ? "grid-cols-2 sm:flex" : "grid-cols-2")}>
+        <Button className={size} onClick={download} disabled={busy}>
+          <Icon d={ICONS.download} />
+          {busy ? "Making PDF…" : compact ? "Payslips PDF" : "Save PDF"}
+        </Button>
+        <Button variant="dark" className={size} onClick={print}>
+          <Icon d={ICONS.print} />
+          Print
+        </Button>
+      </div>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+    </div>
   );
 }
 
@@ -2045,6 +2252,7 @@ function Returns({ ctx, month: m }: { ctx: Ctx; month?: string }) {
     <>
       {files.panel}
       <PageHeader
+        art={<ReturnsIllustration className="h-32 w-auto sm:h-36" />}
         title="Returns"
         sub={`What you owe for ${monthName(month)}, from approved payrolls.`}
         action={

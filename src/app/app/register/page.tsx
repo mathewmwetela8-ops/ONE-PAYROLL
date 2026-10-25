@@ -8,6 +8,7 @@ import { Badge, ButtonLink, Card, Empty, Field, Input, Money, PageHeader, button
 import { requireBusiness } from "@/lib/auth";
 import { shortDate, todayZM } from "@/lib/format";
 import { markAllPresent, quickAddCasual, saveRegister } from "./actions";
+import { RegisterIllustration } from "@/components/illus";
 
 export const metadata = { title: "Daily register" };
 
@@ -46,6 +47,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader
+        art={<RegisterIllustration className="h-32 w-auto sm:h-36" />}
         title="Daily register"
         sub="Tick who worked. Pay them today, at the end of the week, or at month end."
         action={<ButtonLink href={`/app/runs/new?kind=casual&end=${date}`}>Pay casuals</ButtonLink>}

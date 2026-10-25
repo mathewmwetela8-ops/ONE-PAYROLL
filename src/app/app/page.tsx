@@ -2,7 +2,8 @@ import Link from "next/link";
 import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { payRuns, registerEntries, workers } from "@/db/schema";
-import { Badge, ButtonLink, Card, Money, Stat } from "@/components/ui";
+import { HeroIllustration } from "@/components/illus";
+import { Badge, ButtonLink, Card, ICONS, Icon, Money, Stat } from "@/components/ui";
 import { monthEnd } from "@/engine";
 import { requireBusiness } from "@/lib/auth";
 import { longDate, monthName, statusTone, todayZM } from "@/lib/format";
@@ -55,22 +56,42 @@ export default async function Dashboard() {
 
   return (
     <>
-      <div className="mb-5">
-        <p className="text-sm font-semibold text-muted">{longDate(today)}</p>
-        <h1 className="text-2xl font-extrabold tracking-tight">Hello, {user.name.split(" ")[0]}</h1>
-      </div>
-
-      <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-        <ButtonLink href="/app/runs/new" className="h-auto flex-col py-4 text-center">
-          Run payroll
-        </ButtonLink>
-        <ButtonLink href="/app/register" variant="dark" className="h-auto flex-col py-4 text-center">
-          Today&apos;s register
-        </ButtonLink>
-        <ButtonLink href="/app/workers/new" variant="ghost" className="h-auto flex-col py-4 text-center">
-          Add worker
-        </ButtonLink>
-      </div>
+      <section className="hero rise relative mb-4 overflow-hidden rounded-[28px] p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/15" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-sun/25 blur-2xl" />
+        <div className="relative grid items-center gap-4 md:grid-cols-[1.1fr_1fr]">
+          <div>
+            <p className="text-sm font-bold text-forest/75">{longDate(today)}</p>
+            <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-forest [text-wrap:balance] sm:text-4xl">
+              Hello, {user.name.split(" ")[0]}. Pay everyone in one tap.
+            </h1>
+            <p className="mt-2 max-w-md text-sm font-semibold text-forest/80">
+              {business.name}: {staff.n + contract.n} staff and {casuals.n} casual workers, paid to Airtel, MTN, Zamtel or the bank.
+            </p>
+            <div className="mt-5 grid grid-cols-3 gap-2 sm:max-w-md sm:gap-3">
+              <ButtonLink href="/app/runs/new" variant="sun" className="ring h-auto flex-col gap-1.5 py-3.5 text-[13px]">
+                <span className="icon-chip dark h-8 w-8">
+                  <Icon d={ICONS.play} />
+                </span>
+                Run payroll
+              </ButtonLink>
+              <ButtonLink href="/app/register" variant="dark" className="h-auto flex-col gap-1.5 py-3.5 text-[13px]">
+                <span className="icon-chip h-8 w-8">
+                  <Icon d={ICONS.clipboard} />
+                </span>
+                Register
+              </ButtonLink>
+              <ButtonLink href="/app/workers/new" variant="ghost" className="h-auto flex-col gap-1.5 py-3.5 text-[13px]">
+                <span className="icon-chip sun h-8 w-8">
+                  <Icon d={ICONS.userPlus} />
+                </span>
+                Add worker
+              </ButtonLink>
+            </div>
+          </div>
+          <HeroIllustration className="mx-auto w-full max-w-[420px]" />
+        </div>
+      </section>
 
       {setup.some((s) => !s.done) && (
         <Card title="Get set up" className="mb-4">
@@ -96,10 +117,16 @@ export default async function Dashboard() {
       )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Staff" value={staff.n + contract.n} sub={`${contract.n} on contract`} />
-        <Stat label="Casual workers" value={casuals.n} sub={`${present.n} on today's register`} />
-        <Stat label="Next pay day" value={longDate(payDay).replace(/ \d{4}$/, "")} sub="Monthly staff" />
-        <Stat label="Due by the 10th" value={<Money n={due.totalToRemit} />} sub={`For ${monthName(dueMonth)}`} tone="sun" />
+        <Stat icon={<Icon d={ICONS.users} />} label="Staff" value={staff.n + contract.n} sub={`${contract.n} on contract`} />
+        <Stat icon={<Icon d={ICONS.hardhat} />} label="Casuals" value={casuals.n} sub={`${present.n} on today's register`} />
+        <Stat icon={<Icon d={ICONS.calendar} />} label="Next pay day" value={longDate(payDay).replace(/ \d{4}$/, "")} sub="Monthly staff" />
+        <Stat
+          icon={<Icon d={ICONS.coins} />}
+          label="Due by the 10th"
+          value={<Money n={due.totalToRemit} />}
+          sub={`For ${monthName(dueMonth)}`}
+          tone="sun"
+        />
       </div>
 
       <Card

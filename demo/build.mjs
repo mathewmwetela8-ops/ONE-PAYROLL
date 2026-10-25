@@ -5,7 +5,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
-const svg = (f) => "data:image/svg+xml;base64," + readFileSync(here(`../public/${f}`)).toString("base64");
 
 mkdirSync(here("dist"), { recursive: true });
 execFileSync(here("../node_modules/.bin/tailwindcss"), ["-i", here("styles.css"), "-o", here("dist/app.css"), "--minify"], { stdio: "inherit", cwd: here(".") });
@@ -18,8 +17,8 @@ const js = await build({
   format: "iife",
   target: "es2020",
   jsx: "transform",
+  tsconfig: here("tsconfig.json"),
   alias: { react: here("src/react.ts") },
-  define: { __LOGO_WHITE__: JSON.stringify(svg("onepayroll-logo-horizontal-white.svg")), __MARK__: JSON.stringify(svg("onepayroll-mark.svg")) },
 });
 
 const css = readFileSync(here("dist/app.css"), "utf8");

@@ -1,26 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { businesses, payRuns, payslips, workers } from "@/db/schema";
 import { formatK } from "@/engine";
-import { longDate, monthName, payMethodLabel } from "@/lib/format";
-import { PrintButton } from "./print-button";
+import { Mark } from "@/components/illus";
+import { longDate, payMethodLabel } from "@/lib/format";
+import { payPeriod } from "@/lib/payslip-doc";
+import { loadPayslip } from "./load";
+import { PayslipActions } from "./payslip-actions";
 
 export const metadata: Metadata = { title: "Payslip", robots: { index: false, follow: false } };
-
-async function load(token: string) {
-  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
-  const [row] = await db
-    .select({ slip: payslips, worker: workers, run: payRuns, business: businesses })
-    .from(payslips)
-    .innerJoin(workers, eq(workers.id, payslips.workerId))
-    .innerJoin(payRuns, eq(payRuns.id, payslips.runId))
-    .innerJoin(businesses, eq(businesses.id, payslips.businessId))
-    .where(eq(payslips.shareToken, token));
-  // Draft payslips change until approval, so they are not shown to workers.
-  return row && row.run.status !== "draft" ? row : null;
-}
 
 function Row({ label, value, strong, muted }: { label: string; value: number; strong?: boolean; muted?: boolean }) {
   return (
@@ -32,16 +19,16 @@ function Row({ label, value, strong, muted }: { label: string; value: number; st
 }
 
 export default async function PayslipPage({ params }: { params: Promise<{ token: string }> }) {
-  const row = await load((await params).token);
+  const { token } = await params;
+  const row = await loadPayslip(token);
   if (!row) notFound();
   const { slip, worker, run, business } = row;
   const r = slip.result;
-  const period =
-    run.kind === "monthly" ? monthName(run.periodStart.slice(0, 7)) : `${longDate(run.periodStart)} to ${longDate(run.periodEnd)}`;
+  const period = payPeriod(run);
 
   return (
-    <main className="min-h-screen bg-mist px-4 py-6 print:bg-white print:p-0">
-      <article className="mx-auto max-w-xl overflow-hidden rounded-3xl border border-line bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
+    <main className="min-h-screen px-4 py-6 print:bg-white print:p-0">
+      <article className="glass mx-auto max-w-xl overflow-hidden rounded-3xl bg-white/90 print:rounded-none print:border-0 print:shadow-none">
         <header className="bg-forest px-6 py-5 text-white">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -49,8 +36,9 @@ export default async function PayslipPage({ params }: { params: Promise<{ token:
               <h1 className="mt-1 text-xl font-extrabold">{business.name}</h1>
               {business.tpin && <div className="text-xs text-white/70">TPIN {business.tpin}</div>}
             </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/onepayroll-mark.svg" alt="" className="h-10 w-10 rounded-xl bg-white p-1" />
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-b from-[#6ae6a1] to-brand shadow-[inset_0_1px_0_rgba(255,255,255,.7)]">
+              <Mark className="h-10 w-10" />
+            </span>
           </div>
         </header>
         <div className="h-1 bg-sun" />
@@ -103,9 +91,9 @@ export default async function PayslipPage({ params }: { params: Promise<{ token:
             <Row label="NHIMA employer share" value={r.nhimaEmployer} muted />
           </section>
 
-          <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
-            <span className="text-xs text-muted">Ref {run.reference} · Made with OnePayroll by One Digital</span>
-            <PrintButton />
+          <div className="border-t border-line pt-4">
+            <PayslipActions pdfHref={`/p/${token}/pdf`} />
+            <p className="mt-3 text-xs text-muted">Ref {run.reference} · Made with OnePayroll by One Digital</p>
           </div>
         </div>
       </article>

@@ -6,6 +6,7 @@ import { formatMsisdn } from "@/engine";
 import { payMethodLabel } from "@/lib/format";
 import { Badge, ButtonLink, Empty, Money, PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { TeamIllustration } from "@/components/illus";
 
 export const metadata = { title: "Workers" };
 
@@ -21,6 +22,7 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
+        art={<TeamIllustration className="h-32 w-auto sm:h-36" />}
         title="Workers"
         sub={`${list.length} ${show === "former" ? "former" : "active"} worker${list.length === 1 ? "" : "s"}`}
         action={

@@ -1,0 +1,331 @@
+/* The OnePayroll look, shared by the app and the test drive. One deliberate light look taken from
+   the app icon: leaf-green ground, forest-green ink, sun-yellow highlights, white leaf. */
+:root {
+  color-scheme: light;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --shadow-soft: 0 12px 30px -16px rgba(14, 59, 46, 0.45);
+}
+body {
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(60rem 30rem at 0% -10%, #c6f2da 0%, transparent 60%),
+    radial-gradient(40rem 24rem at 110% 20%, #fff1bf 0%, transparent 55%),
+    radial-gradient(50rem 30rem at 50% 120%, #d4f5e2 0%, transparent 60%), #eef9f2;
+  background-attachment: fixed;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  background: #2fcb74;
+}
+
+/* ---------- glassy, embossed buttons ---------- */
+.btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.9rem;
+  padding: 0 1.1rem;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn::before {
+  /* the glass highlight across the top half */
+  content: "";
+  position: absolute;
+  inset: 1px 1px 52% 1px;
+  border-radius: 13px 13px 50% 50% / 13px 13px 14px 14px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06));
+  z-index: -1;
+  pointer-events: none;
+}
+.btn::after {
+  /* a shine that sweeps across on hover */
+  content: "";
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: skewX(-20deg);
+  z-index: -1;
+  pointer-events: none;
+  transition: left 0.7s ease;
+}
+.btn:hover {
+  transform: translateY(-2px);
+  filter: saturate(1.08) brightness(1.03);
+}
+.btn:hover::after {
+  left: 135%;
+}
+.btn:active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.97);
+}
+.btn:focus-visible {
+  outline: 3px solid #ffc72c;
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.55;
+  transform: none;
+}
+.btn-primary {
+  color: #0e3b2e;
+  border: 1px solid rgba(14, 59, 46, 0.28);
+  background: linear-gradient(180deg, #6ae6a1 0%, #2fcb74 52%, #20ad5f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -3px 0 rgba(14, 59, 46, 0.2),
+    0 3px 0 #1a8a4c,
+    0 10px 18px -8px rgba(32, 173, 95, 0.75);
+}
+.btn-primary:active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(14, 59, 46, 0.2),
+    0 1px 0 #1a8a4c,
+    0 4px 10px -6px rgba(32, 173, 95, 0.7);
+}
+.btn-dark {
+  color: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #2c6e57 0%, #0e3b2e 55%, #072a20 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.3),
+    0 3px 0 #051e17,
+    0 10px 18px -8px rgba(14, 59, 46, 0.8);
+}
+.btn-dark::before {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.02));
+}
+.btn-sun {
+  color: #0e3b2e;
+  border: 1px solid rgba(14, 59, 46, 0.25);
+  background: linear-gradient(180deg, #ffe58a 0%, #ffc72c 55%, #f2b100 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -3px 0 rgba(120, 80, 0, 0.18),
+    0 3px 0 #c98f00,
+    0 10px 18px -8px rgba(242, 177, 0, 0.8);
+}
+.btn-ghost,
+.btn-danger {
+  border: 1px solid var(--glass-edge);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6));
+  backdrop-filter: blur(10px) saturate(1.4);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -2px 0 rgba(14, 59, 46, 0.08),
+    0 2px 0 rgba(14, 59, 46, 0.12),
+    0 8px 16px -10px rgba(14, 59, 46, 0.45);
+}
+.btn-ghost {
+  color: #0e3b2e;
+}
+.btn-danger {
+  color: #b8322a;
+}
+
+/* ---------- glass surfaces ---------- */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    var(--shadow-soft);
+}
+.hero {
+  background:
+    radial-gradient(24rem 14rem at 85% 10%, rgba(255, 255, 255, 0.35), transparent 60%),
+    linear-gradient(135deg, #46d985 0%, #2fcb74 45%, #1fb463 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -2px 0 rgba(14, 59, 46, 0.15),
+    0 18px 40px -20px rgba(26, 138, 76, 0.9);
+}
+.icon-chip {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #6ae6a1, #2fcb74);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 0 rgba(14, 59, 46, 0.18);
+  color: #0e3b2e;
+}
+.icon-chip.sun {
+  background: linear-gradient(180deg, #ffe58a, #ffc72c);
+}
+.icon-chip.dark {
+  background: linear-gradient(180deg, #2c6e57, #0e3b2e);
+  color: #fff;
+}
+
+/* ---------- motion ---------- */
+@keyframes ill-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes ill-sway {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes ill-fly {
+  0% {
+    transform: translate(-30px, 26px) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(40px, -30px) scale(1);
+    opacity: 0;
+  }
+}
+@keyframes ill-pop {
+  0%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  70% {
+    transform: scale(1.25);
+  }
+  80% {
+    transform: scale(0.95);
+  }
+}
+@keyframes ill-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes ill-confetti {
+  0% {
+    transform: translateY(-6px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(6px) rotate(160deg);
+  }
+  100% {
+    transform: translateY(-6px) rotate(360deg);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 199, 44, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(255, 199, 44, 0);
+  }
+}
+.ill-bob {
+  animation: ill-bob 3s ease-in-out infinite;
+  transform-box: fill-box;
+}
+.ill-sway {
+  animation: ill-sway 4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+.ill-d2 {
+  animation-delay: 1s;
+}
+.ill-fly {
+  animation: ill-fly 2.4s ease-in-out infinite;
+}
+.ill-pop {
+  animation: ill-pop 2.8s ease-in-out infinite;
+}
+.ill-blink {
+  animation: ill-blink 4.5s infinite;
+}
+.ill-confetti {
+  animation: ill-confetti 2.6s ease-in-out infinite;
+}
+.rise {
+  animation: rise 0.45s ease-out both;
+}
+.rise-2 {
+  animation-delay: 0.06s;
+}
+.rise-3 {
+  animation-delay: 0.12s;
+}
+.rise-4 {
+  animation-delay: 0.18s;
+}
+.ring {
+  animation: ring 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  body::before {
+    display: none;
+  }
+}

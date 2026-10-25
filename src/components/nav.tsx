@@ -36,14 +36,14 @@ function Icon({ d }: { d: string }) {
 export function TopNav() {
   const path = usePathname();
   return (
-    <nav className="hidden gap-1 md:flex">
+    <nav className="hidden gap-1 rounded-2xl bg-white/25 p-1 ring-1 ring-white/50 md:flex" aria-label="Main">
       {items.map((i) => (
         <Link
           key={i.href}
           href={i.href}
           className={cx(
-            "rounded-lg px-3 py-2 text-sm font-bold",
-            active(path, i.href) ? "bg-white/15 text-white" : "text-white/75 hover:text-white",
+            "rounded-xl px-3.5 py-2 text-sm font-extrabold transition",
+            active(path, i.href) ? "bg-white text-forest shadow-[0_4px_10px_-4px_rgba(14,59,46,.5)]" : "text-forest/80 hover:bg-white/40",
           )}
         >
           {i.label}
@@ -56,15 +56,19 @@ export function TopNav() {
 export function BottomNav() {
   const path = usePathname();
   return (
-    <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav
+      className="no-print glass fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
+      aria-label="Main"
+    >
       {items.map((i) => (
         <Link
           key={i.href}
           href={i.href}
           className={cx(
-            "flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold",
-            active(path, i.href) ? "text-brand-dark" : "text-muted",
+            "flex flex-col items-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-extrabold transition active:scale-95",
+            active(path, i.href) ? "btn-primary" : "text-muted",
           )}
+          aria-current={active(path, i.href) ? "page" : undefined}
         >
           <Icon d={i.icon} />
           {i.label}

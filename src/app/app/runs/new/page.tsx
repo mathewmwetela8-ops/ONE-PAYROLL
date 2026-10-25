@@ -4,6 +4,7 @@ import { addDays, monthEnd, parseISO } from "@/engine";
 import { requireBusiness } from "@/lib/auth";
 import { todayZM } from "@/lib/format";
 import { createRun } from "../actions";
+import { PayIllustration, RegisterIllustration } from "@/components/illus";
 
 export const metadata = { title: "New pay run" };
 
@@ -19,7 +20,11 @@ export default async function NewRunPage({ searchParams }: { searchParams: Promi
   if (kind === "casual") {
     return (
       <>
-        <PageHeader title="Pay casual workers" sub="Pays every casual on the register for these days who has not been paid yet." />
+        <PageHeader
+          art={<RegisterIllustration className="h-32 w-auto sm:h-36" />}
+          title="Pay casual workers"
+          sub="Pays every casual on the register for these days who has not been paid yet."
+        />
         <Card className="max-w-lg">
           <ActionForm action={createRun} className="space-y-4">
             <input type="hidden" name="kind" value="casual" />
@@ -46,6 +51,7 @@ export default async function NewRunPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
+        art={<PayIllustration className="h-32 w-auto sm:h-36" />}
         title="Run monthly payroll"
         sub="Pays permanent and contract staff. Joiners and leavers are paid for the days they worked."
       />

@@ -314,6 +314,14 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                 <a href={`/app/runs/${run.id}/files/register`} className={buttonClass("ghost", "min-h-9 px-3 text-xs")}>
                   Payroll register (Excel)
                 </a>
+                <a
+                  href={`/app/runs/${run.id}/files/payslips`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonClass("ghost", "min-h-9 px-3 text-xs")}
+                >
+                  All payslips (PDF, to print)
+                </a>
               </div>
               {run.status === "approved" ? (
                 <form action={markPaid.bind(null, run.id)} className="mt-4">

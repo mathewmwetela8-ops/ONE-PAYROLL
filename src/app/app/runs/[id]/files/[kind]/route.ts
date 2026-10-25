@@ -4,6 +4,8 @@ import { payRuns, payslips, workers } from "@/db/schema";
 import { bankBulkFile, formatK, mobileMoneyBulkFile, toCsv, type Network, type PayoutLine } from "@/engine";
 import { requireBusiness } from "@/lib/auth";
 import { payMethodLabel } from "@/lib/format";
+import { payslipDoc } from "@/lib/payslip-doc";
+import { payslipsPdf } from "@/pdf/payslip";
 
 const k = (n: number) => formatK(n, { symbol: false }).replace(/,/g, "");
 
@@ -23,6 +25,17 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string; kind:
     .innerJoin(workers, eq(workers.id, payslips.workerId))
     .where(and(eq(payslips.runId, id), eq(payslips.businessId, business.id)))
     .orderBy(asc(workers.firstName));
+
+  if (kind === "payslips") {
+    const pdf = await payslipsPdf(rows.map(({ slip, worker }) => payslipDoc({ slip, worker, run, business })));
+    return new Response(pdf as BodyInit, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="payslips-${run.reference.toLowerCase()}.pdf"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
 
   let body: string;
   if (kind === "register") {

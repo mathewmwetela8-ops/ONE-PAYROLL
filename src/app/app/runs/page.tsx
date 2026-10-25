@@ -5,6 +5,7 @@ import { payRuns, payslips } from "@/db/schema";
 import { Badge, ButtonLink, Empty, Money, PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
 import { longDate, statusTone } from "@/lib/format";
+import { PayIllustration } from "@/components/illus";
 
 export const metadata = { title: "Pay runs" };
 
@@ -25,6 +26,7 @@ export default async function RunsPage() {
   return (
     <>
       <PageHeader
+        art={<PayIllustration className="h-32 w-auto sm:h-36" />}
         title="Pay runs"
         sub="Monthly payroll for staff, and pay-outs for casual workers."
         action={

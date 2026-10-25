@@ -3,6 +3,7 @@ import { daysBetween } from "@/engine";
 import { requireBusiness } from "@/lib/auth";
 import { longDate, monthName, todayZM } from "@/lib/format";
 import { monthSummary } from "@/lib/returns";
+import { ReturnsIllustration } from "@/components/illus";
 
 export const metadata = { title: "Returns" };
 
@@ -30,6 +31,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
+        art={<ReturnsIllustration className="h-32 w-auto sm:h-36" />}
         title="Returns"
         sub={`What you owe for ${monthName(month)}, from approved payrolls.`}
         action={
