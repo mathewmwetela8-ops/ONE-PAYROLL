@@ -1,0 +1,44 @@
+@import "tailwindcss" source(none);
+@source "./src";
+
+@theme {
+  --color-brand: #2fcb74;
+  --color-brand-dark: #1a8a4c;
+  --color-forest: #0e3b2e;
+  --color-sun: #ffc72c;
+  --color-mist: #f4fbf7;
+  --color-line: #d3eadd;
+  --color-ink: #0e3b2e;
+  --color-muted: #3d5f55;
+  --color-danger: #b8322a;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* One deliberate light look (the brand's), on any host theme. */
+:root {
+  color-scheme: light;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: #f8fcf9;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  background: var(--color-forest);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

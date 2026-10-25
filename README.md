@@ -54,3 +54,7 @@ These are waiting on outside partners:
 - **Automatic WhatsApp and SMS sending**: waiting on a messaging provider. Tap-to-send links work today.
 - **Portal upload formats** for ZRA, NAPSA and NHIMA.
 - **Subscription billing.**
+
+## Test drive
+
+`demo/` builds a browser-only version of the app with sample data and the same payroll engine, as one HTML file: `node demo/build.mjs` writes `demo/dist/onepayroll-test-drive.html`. Data stays in the browser.
