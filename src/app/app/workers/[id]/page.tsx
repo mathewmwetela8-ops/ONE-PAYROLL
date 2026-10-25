@@ -7,6 +7,7 @@ import { casualTenureAlert, rulesFor } from "@/engine";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, Field, Input, Money, PageHeader, Select, buttonClass } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { departmentsOf } from "@/lib/departments";
 import { longDate, todayZM } from "@/lib/format";
 import { addRecurring, saveWorker, setWorkerActive, stopRecurring } from "../actions";
 import { WorkerForm } from "../worker-form";
@@ -57,7 +58,7 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone={w.type === "casual" ? "sun" : "good"}>{w.type}</Badge>
             {!w.active && <Badge tone="bad">Left {w.endDate ? longDate(w.endDate) : ""}</Badge>}
-            {w.jobTitle}
+            {[w.jobTitle, w.department].filter(Boolean).join(" · ")}
           </span>
         }
         action={
@@ -79,7 +80,7 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <Card title="Details">
-          <WorkerForm action={saveWorker.bind(null, w.id)} worker={w} />
+          <WorkerForm action={saveWorker.bind(null, w.id)} worker={w} departments={await departmentsOf(business.id)} />
         </Card>
 
         <div className="space-y-4">

@@ -101,6 +101,7 @@ export async function buildTable(business: Business, spec: ReportSpec): Promise<
     const lines = data.rows.map(({ slip, worker }) => ({
       name: `${worker.firstName} ${worker.lastName}`,
       nrc: worker.nrc,
+      department: worker.department,
       paidTo: payMethodLabel(slip.payMethod),
       account: account(worker, slip.payMethod),
       result: slip.result,

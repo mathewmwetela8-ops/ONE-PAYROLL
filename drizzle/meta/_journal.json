@@ -15,6 +15,13 @@
       "when": 1792914896950,
       "tag": "0001_reports_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792927305874,
+      "tag": "0002_worker_department",
+      "breakpoints": true
     }
   ]
 }

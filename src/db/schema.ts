@@ -110,6 +110,7 @@ export const workers = pgTable(
     tpin: text("tpin"),
     napsaNo: text("napsa_no"),
     nhimaNo: text("nhima_no"),
+    department: text("department"),
     jobTitle: text("job_title"),
     startDate: date("start_date"),
     endDate: date("end_date"),

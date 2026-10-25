@@ -47,6 +47,7 @@ export type Worker = {
   tpin: string | null;
   napsaNo: string | null;
   nhimaNo: string | null;
+  department?: string | null;
   jobTitle: string | null;
   startDate: string | null;
   endDate: string | null;

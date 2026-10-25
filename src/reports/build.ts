@@ -21,7 +21,14 @@ export type ReportTable = {
 };
 
 export type ReportBusiness = { name: string; tpin?: string | null; napsaNo?: string | null; nhimaNo?: string | null };
-export type ReportLine = { name: string; nrc?: string | null; paidTo: string; account?: string | null; result: PayResult };
+export type ReportLine = {
+  name: string;
+  nrc?: string | null;
+  department?: string | null;
+  paidTo: string;
+  account?: string | null;
+  result: PayResult;
+};
 export type ReportRun = { reference: string; kindLabel: string; period: string; payDate: string; status: string };
 
 const k = (n: number) => formatK(n);
@@ -30,6 +37,11 @@ const ids = (b: ReportBusiness) =>
 const total = (lines: { result: PayResult }[], f: (r: PayResult) => number) => k(sum(lines.map((l) => f(l.result))));
 
 export function payrollRegister(b: ReportBusiness, run: ReportRun, lines: ReportLine[]): ReportTable {
+  // A business that uses departments gets its register in department order, like a departmental sheet.
+  const depts = lines.some((l) => l.department);
+  const rows = depts
+    ? [...lines].sort((x, y) => (x.department ?? "\uffff").localeCompare(y.department ?? "\uffff") || x.name.localeCompare(y.name))
+    : lines;
   return {
     kind: "payroll-register",
     title: "Payroll register",
@@ -38,6 +50,7 @@ export function payrollRegister(b: ReportBusiness, run: ReportRun, lines: Report
     subtitle: `${run.kindLabel} · ${run.period} · paid ${run.payDate} · ${run.status}`,
     columns: [
       { label: "Worker" },
+      ...(depts ? [{ label: "Department" }] : []),
       { label: "Gross", money: true },
       { label: "PAYE", money: true },
       { label: "NAPSA", money: true },
@@ -46,8 +59,9 @@ export function payrollRegister(b: ReportBusiness, run: ReportRun, lines: Report
       { label: "Net pay", money: true },
       { label: "Employer cost", money: true },
     ],
-    rows: lines.map((l) => [
+    rows: rows.map((l) => [
       l.name,
+      ...(depts ? [l.department ?? ""] : []),
       k(l.result.gross),
       k(l.result.paye),
       k(l.result.napsaEmployee),
@@ -58,6 +72,7 @@ export function payrollRegister(b: ReportBusiness, run: ReportRun, lines: Report
     ]),
     totals: [
       `Total (${lines.length})`,
+      ...(depts ? [""] : []),
       total(lines, (r) => r.gross),
       total(lines, (r) => r.paye),
       total(lines, (r) => r.napsaEmployee),

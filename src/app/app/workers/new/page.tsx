@@ -1,5 +1,6 @@
 import { Card, PageHeader } from "@/components/ui";
 import { requireBusiness } from "@/lib/auth";
+import { departmentsOf } from "@/lib/departments";
 import { saveWorker } from "../actions";
 import { WorkerForm } from "../worker-form";
 import { RegisterIllustration, TeamIllustration } from "@/components/illus";
@@ -7,7 +8,7 @@ import { RegisterIllustration, TeamIllustration } from "@/components/illus";
 export const metadata = { title: "Add worker" };
 
 export default async function NewWorkerPage({ searchParams }: { searchParams: Promise<{ type?: string; returnTo?: string }> }) {
-  await requireBusiness();
+  const { business } = await requireBusiness();
   const { type, returnTo } = await searchParams;
   return (
     <>
@@ -17,7 +18,12 @@ export default async function NewWorkerPage({ searchParams }: { searchParams: Pr
         sub="Name, phone and NRC are enough to get started."
       />
       <Card>
-        <WorkerForm action={saveWorker.bind(null, null)} defaultType={type === "casual" ? "casual" : undefined} returnTo={returnTo} />
+        <WorkerForm
+          action={saveWorker.bind(null, null)}
+          defaultType={type === "casual" ? "casual" : undefined}
+          returnTo={returnTo}
+          departments={await departmentsOf(business.id)}
+        />
       </Card>
     </>
   );

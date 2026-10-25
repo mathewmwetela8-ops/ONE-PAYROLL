@@ -44,6 +44,7 @@ import {
 } from "./store";
 import { AutomationFields } from "../../src/components/automation-fields";
 import { ReportSheet } from "../../src/components/report-sheet";
+import { importTemplateCsv, importedGross, readImport, type ImportResult } from "../../src/lib/import-workers";
 import { payslipFileName, payslipsPdf, type PayslipDoc } from "../../src/pdf/payslip";
 import { reportPdf } from "../../src/pdf/report";
 import {
@@ -79,6 +80,7 @@ type View =
   | { name: "workers"; former?: boolean }
   | { name: "worker"; id: string }
   | { name: "workerNew"; type?: Worker["type"] }
+  | { name: "workerImport" }
   | { name: "register"; date?: string }
   | { name: "runs" }
   | { name: "runNew"; kind: "monthly" | "casual"; end?: string }
@@ -270,7 +272,7 @@ const NAV: { view: View["name"]; label: string; icon: string; match: View["name"
     view: "workers",
     label: "Workers",
     icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6",
-    match: ["workers", "worker", "workerNew"],
+    match: ["workers", "worker", "workerNew", "workerImport"],
   },
   { view: "register", label: "Register", icon: "M9 4h6v2H9zM6 5h2v2h8V5h2v16H6zM9 12l2 2 4-4", match: ["register"] },
   {
@@ -391,6 +393,7 @@ export function App() {
         {view.name === "workers" && <Workers ctx={ctx} former={view.former} />}
         {view.name === "worker" && <WorkerDetail ctx={ctx} id={view.id} />}
         {view.name === "workerNew" && <WorkerNew ctx={ctx} type={view.type} />}
+        {view.name === "workerImport" && <WorkerImport ctx={ctx} />}
         {view.name === "register" && <Register ctx={ctx} date={view.date} />}
         {view.name === "runs" && <Runs ctx={ctx} />}
         {view.name === "runNew" && <RunNew ctx={ctx} kind={view.kind} end={view.end} />}
@@ -635,12 +638,20 @@ function Home({ ctx }: { ctx: Ctx }) {
 
 // ---------- workers ----------
 
+const departmentsOf = (s: State) => [...new Set(s.workers.map((w) => w.department).filter(Boolean) as string[])].sort();
+
 function Workers({ ctx, former }: { ctx: Ctx; former?: boolean }) {
   const { s, go } = ctx;
   const order = { permanent: 0, contract: 1, casual: 2 };
   const list = s.workers
     .filter((w) => w.active === !former)
     .sort((a, b) => order[a.type] - order[b.type] || a.firstName.localeCompare(b.firstName));
+  // With departments set, list each department under its own heading (workers without one go last).
+  const groups = new Map<string, Worker[]>();
+  for (const w of [...list].sort((a, b) => (a.department ?? "\uffff").localeCompare(b.department ?? "\uffff"))) {
+    const g = w.department ?? (list.some((x) => x.department) ? "No department" : "");
+    groups.set(g, [...(groups.get(g) ?? []), w]);
+  }
   return (
     <>
       <PageHeader
@@ -648,7 +659,10 @@ function Workers({ ctx, former }: { ctx: Ctx; former?: boolean }) {
         title="Workers"
         sub={`${list.length} ${former ? "former" : "active"} worker${list.length === 1 ? "" : "s"}`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => go({ name: "workerImport" })}>
+              Import
+            </Button>
             <Button variant="ghost" onClick={() => go({ name: "workerNew", type: "casual" })}>
               + Casual
             </Button>
@@ -667,55 +681,268 @@ function Workers({ ctx, former }: { ctx: Ctx; former?: boolean }) {
       {list.length === 0 ? (
         <Empty title={former ? "No former workers" : "No workers yet"} />
       ) : (
-        <ul className="glass rise divide-y divide-line overflow-hidden rounded-3xl">
-          {list.map((w) => (
-            <li key={w.id}>
-              <button
-                onClick={() => go({ name: "worker", id: w.id })}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-white/70"
-              >
-                <span
-                  className={cx(
-                    "icon-chip h-11 w-11 shrink-0 rounded-full text-sm font-extrabold",
-                    w.type === "casual" ? "sun" : w.type === "contract" ? "dark" : "",
-                  )}
-                  aria-hidden="true"
-                >
-                  {w.firstName[0]}
-                  {w.lastName[0]}
+        [...groups].map(([dept, ws]) => (
+          <section key={dept} className="mb-5">
+            {dept && (
+              <h2 className="mb-2 flex items-baseline justify-between px-1 text-sm font-extrabold uppercase tracking-wide text-muted">
+                {dept}
+                <span className="font-semibold normal-case tracking-normal">
+                  {ws.length} worker{ws.length === 1 ? "" : "s"}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-bold">{name(w)}</div>
-                  <div className="truncate text-sm text-muted">
-                    {w.jobTitle ?? `Paid ${w.payFrequency}`} · {payMethodLabel(w.payMethod)}
-                    {w.msisdn ? ` ${formatMsisdn(w.msisdn)}` : ""}
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <Badge tone={w.type === "casual" ? "sun" : "good"}>{w.type}</Badge>
-                  <div className="mt-1 text-sm font-semibold">
-                    {w.type === "casual" ? (
-                      w.dailyRate ? (
-                        <>
-                          <Money n={w.dailyRate} />
-                          /day
-                        </>
-                      ) : (
-                        "Piece rate"
-                      )
-                    ) : (
+              </h2>
+            )}
+            <ul className="glass rise divide-y divide-line overflow-hidden rounded-3xl">
+              {ws.map((w) => (
+                <li key={w.id}>
+                  <button
+                    onClick={() => go({ name: "worker", id: w.id })}
+                    className="flex w-full items-center justify-between gap-3 p-4 text-left transition hover:bg-white/70"
+                  >
+                    <span
+                      className={cx(
+                        "icon-chip h-11 w-11 shrink-0 rounded-full text-sm font-extrabold",
+                        w.type === "casual" ? "sun" : w.type === "contract" ? "dark" : "",
+                      )}
+                      aria-hidden="true"
+                    >
+                      {w.firstName[0]}
+                      {w.lastName[0] ?? ""}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-bold">{name(w)}</div>
+                      <div className="truncate text-sm text-muted">
+                        {w.jobTitle ?? `Paid ${w.payFrequency}`} · {payMethodLabel(w.payMethod)}
+                        {w.msisdn ? ` ${formatMsisdn(w.msisdn)}` : ""}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      {w.payMethod === "bank" && !w.accountNumber && <Badge tone="warn">Needs account</Badge>}{" "}
+                      <Badge tone={w.type === "casual" ? "sun" : "good"}>{w.type}</Badge>
+                      <div className="mt-1 text-sm font-semibold">
+                        {w.type === "casual" ? (
+                          w.dailyRate ? (
+                            <>
+                              <Money n={w.dailyRate} />
+                              /day
+                            </>
+                          ) : (
+                            "Piece rate"
+                          )
+                        ) : (
+                          <>
+                            <Money n={w.basicMonthly} /> basic
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </>
+  );
+}
+
+function WorkerImport({ ctx }: { ctx: Ctx }) {
+  const [file, setFile] = useState("");
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [fresh, setFresh] = useState(true);
+  const files = useFileOffer();
+  const choose = async (f: File | undefined) => {
+    if (!f) return;
+    setFile(f.name);
+    if (/\.xlsx?$/i.test(f.name))
+      return setResult({
+        workers: [],
+        problems: [{ row: 1, name: "", message: "Save the sheet as CSV first (File, Save As, CSV)", blocking: true }],
+      });
+    setResult(readImport(await f.text()));
+  };
+  const blocking = result?.problems.filter((p) => p.blocking) ?? [];
+  const warnings = result?.problems.filter((p) => !p.blocking) ?? [];
+  const byDept = new Map<string, number>();
+  for (const w of result?.workers ?? [])
+    byDept.set(w.department ?? "No department", (byDept.get(w.department ?? "No department") ?? 0) + 1);
+  const total = (result?.workers ?? []).reduce((a, w) => a + importedGross(w), 0);
+  const doImport = () => {
+    const rows = result!.workers;
+    ctx.update((st) => {
+      if (fresh) {
+        // Your own staff only: drop the sample workers and everything paid to them.
+        Object.assign(st, { workers: [], recurring: [], register: [], runs: [], adjustments: [], payslips: [], outbox: [] });
+      }
+      for (const { row: _row, allowances, bankBranch: _branch, ...w } of rows) {
+        const id = uid();
+        st.workers.push({
+          ...w,
+          id,
+          endDate: null,
+          overtimeHourly: 0,
+          pieceRates: {},
+          exemptPaye: false,
+          exemptNapsa: false,
+          exemptNhima: false,
+          active: true,
+        });
+        for (const a of allowances)
+          st.recurring.push({
+            id: uid(),
+            workerId: id,
+            kind: "earning",
+            label: a.label,
+            amount: a.amount,
+            taxable: true,
+            balance: null,
+            active: true,
+          });
+      }
+      st.audit.unshift({ at: Date.now(), text: `Imported ${rows.length} workers from ${file}` });
+    });
+    ctx.go({ name: "workers" });
+  };
+
+  return (
+    <>
+      <PageHeader
+        art={<TeamIllustration className="h-28 w-auto" />}
+        title="Import workers"
+        sub="Bring your whole staff list across from Excel in one go."
+      />
+      {files.panel}
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+        <Card>
+          <div className="space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-bold">Staff list (CSV)</span>
+              <Input type="file" accept=".csv,text/csv,.xlsx,.xls" onChange={(e) => choose(e.target.files?.[0])} />
+            </label>
+            {result && (
+              <>
+                <div className="rounded-2xl bg-brand/10 p-4 text-sm">
+                  <div className="font-bold">
+                    {file}: {result.workers.length} worker{result.workers.length === 1 ? "" : "s"} ready
+                    {total > 0 && (
                       <>
-                        <Money n={w.basicMonthly} />
-                        /month
+                        {" "}
+                        · <Money n={total} /> a month before tax
                       </>
                     )}
                   </div>
+                  {byDept.size > 1 && <div className="mt-1 text-muted">{[...byDept].map(([d, n]) => `${d} ${n}`).join(" · ")}</div>}
                 </div>
-              </button>
+                {blocking.length > 0 && (
+                  <div role="alert" className="rounded-2xl bg-danger/10 p-4 text-sm">
+                    <div className="font-bold text-danger">
+                      {blocking.length} row{blocking.length === 1 ? "" : "s"} must be fixed before importing
+                    </div>
+                    <ul className="mt-1 list-disc pl-5">
+                      {blocking.map((p, i) => (
+                        <li key={i}>
+                          Row {p.row}
+                          {p.name && ` (${p.name})`}: {p.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {warnings.length > 0 && (
+                  <details className="rounded-2xl bg-sun/25 p-4 text-sm" open={warnings.length <= 8}>
+                    <summary className="cursor-pointer font-bold">
+                      {warnings.length} thing{warnings.length === 1 ? "" : "s"} to fill in later (import still works)
+                    </summary>
+                    <ul className="mt-1 list-disc pl-5">
+                      {warnings.map((p, i) => (
+                        <li key={i}>
+                          {p.name}: {p.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {result.workers.length > 0 && (
+                  <div className="max-h-[420px] overflow-auto rounded-2xl border border-line bg-white">
+                    <table className="w-full text-left text-sm">
+                      <thead className="sticky top-0 bg-mist text-xs uppercase text-muted">
+                        <tr>
+                          <th className="p-2">Worker</th>
+                          <th className="p-2">Department</th>
+                          <th className="p-2 text-right">Pay a month</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {result.workers.map((w) => (
+                          <tr key={w.row}>
+                            <td className="p-2">
+                              <div className="font-bold">
+                                {w.firstName} {w.lastName}
+                              </div>
+                              <div className="text-xs text-muted">
+                                {w.jobTitle}
+                                {w.payMethod === "bank" && !w.accountNumber ? " · no account yet" : ""}
+                              </div>
+                            </td>
+                            <td className="p-2">{w.department}</td>
+                            <td className="p-2 text-right">
+                              {w.type === "casual" ? (
+                                <>
+                                  <Money n={w.dailyRate} />
+                                  /day
+                                </>
+                              ) : (
+                                <Money n={importedGross(w)} />
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {result.workers.length > 0 && blocking.length === 0 && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={fresh}
+                      onChange={(e) => setFresh(e.target.checked)}
+                      className="mt-0.5 h-5 w-5 accent-[#2fcb74]"
+                    />
+                    <span>
+                      <span className="font-bold">Start fresh.</span> Remove the sample workers and pay runs so only your staff are left.
+                    </span>
+                  </label>
+                )}
+                {result.workers.length > 0 && blocking.length === 0 && (
+                  <Button className="w-full" onClick={doImport}>
+                    Import {result.workers.length} worker{result.workers.length === 1 ? "" : "s"}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </Card>
+        <Card title="How to prepare the file">
+          <ol className="list-decimal space-y-2 pl-5 text-sm">
+            <li>
+              <button
+                className="font-bold text-brand-dark underline"
+                onClick={() => files.offer("onepayroll-workers-template.csv", importTemplateCsv())}
+              >
+                Get the template
+              </button>{" "}
+              or use your own payroll sheet, one worker per row.
             </li>
-          ))}
-        </ul>
-      )}
+            <li>In Excel, choose File, Save As, and pick “CSV (Comma delimited)”.</li>
+            <li>Choose the file here. You will see every worker before anything is saved.</li>
+          </ol>
+          <p className="mt-3 text-xs text-muted">
+            A single “Name” column works too. Any column with “allowance” in its heading becomes a monthly allowance. In this test drive the
+            workers stay in your browser.
+          </p>
+        </Card>
+      </div>
     </>
   );
 }
@@ -762,6 +989,7 @@ function readWorker(fd: FormData, existing?: Worker): Omit<Worker, "id" | "activ
     tpin: opt("tpin"),
     napsaNo: opt("napsaNo"),
     nhimaNo: opt("nhimaNo"),
+    department: opt("department"),
     jobTitle: opt("jobTitle"),
     startDate: opt("startDate"),
     endDate: existing ? opt("endDate") : null,
@@ -783,10 +1011,12 @@ function readWorker(fd: FormData, existing?: Worker): Omit<Worker, "id" | "activ
 function WorkerForm({
   worker,
   defaultType,
+  departments = [],
   onSave,
 }: {
   worker?: Worker;
   defaultType?: Worker["type"];
+  departments?: string[];
   onSave: (fd: FormData) => string | void;
 }) {
   const [type, setType] = useState<Worker["type"]>(worker?.type ?? defaultType ?? "permanent");
@@ -827,6 +1057,20 @@ function WorkerForm({
           </Field>
           <Field label="NRC" hint="Like 123456/10/1">
             <Input id="w-nrc" name="nrc" placeholder="123456/10/1" defaultValue={worker?.nrc ?? ""} />
+          </Field>
+          <Field label="Department" hint="Optional. Groups workers on lists and reports">
+            <Input
+              id="w-dept"
+              name="department"
+              list="w-depts"
+              placeholder="Like Shop or Workshop"
+              defaultValue={worker?.department ?? ""}
+            />
+            <datalist id="w-depts">
+              {departments.map((d) => (
+                <option key={d} value={d} />
+              ))}
+            </datalist>
           </Field>
           {!casual && (
             <>
@@ -992,6 +1236,7 @@ function WorkerNew({ ctx, type }: { ctx: Ctx; type?: Worker["type"] }) {
       <Card>
         <WorkerForm
           defaultType={type}
+          departments={departmentsOf(ctx.s)}
           onSave={(fd) => {
             const w: Worker = { ...readWorker(fd), id: uid(), active: true };
             ctx.update((s) => {
@@ -1089,6 +1334,7 @@ function WorkerDetail({ ctx, id }: { ctx: Ctx; id: string }) {
           <WorkerForm
             key={id}
             worker={w}
+            departments={departmentsOf(ctx.s)}
             onSave={(fd) => {
               const values = readWorker(fd, w);
               update((st) => {
@@ -2397,6 +2643,7 @@ function buildTable(s: State, spec: ReportSpec): ReportTable | null {
         return {
           name: name(w),
           nrc: w.nrc,
+          department: w.department,
           paidTo: payMethodLabel(p.payMethod),
           account:
             p.payMethod === "bank" ? [w.bankName, w.accountNumber].filter(Boolean).join(" ") : w.msisdn ? formatMsisdn(w.msisdn) : null,

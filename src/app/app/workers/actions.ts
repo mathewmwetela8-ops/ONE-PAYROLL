@@ -8,6 +8,7 @@ import { auditLog, recurringItems, workers, type PieceRates } from "@/db/schema"
 import { detectNetwork, normalizeMsisdn, toNgwee } from "@/engine";
 import { requireWriter } from "@/lib/auth";
 import { opt, safe, str } from "@/lib/action";
+import { readImport } from "@/lib/import-workers";
 import type { ActionState } from "@/components/forms";
 
 function kwacha(fd: FormData, key: string, label: string): number {
@@ -68,6 +69,7 @@ function readWorker(fd: FormData) {
     tpin: opt(fd, "tpin"),
     napsaNo: opt(fd, "napsaNo"),
     nhimaNo: opt(fd, "nhimaNo"),
+    department: opt(fd, "department"),
     jobTitle: opt(fd, "jobTitle"),
     startDate: opt(fd, "startDate"),
     endDate: opt(fd, "endDate"),
@@ -183,4 +185,47 @@ export async function stopRecurring(workerId: string, itemId: string) {
     .insert(auditLog)
     .values({ businessId: business.id, userId: user.id, action: "stop_item", entity: "worker", entityId: workerId, detail: { itemId } });
   revalidatePath(`/app/workers/${workerId}`);
+}
+
+/** Adds every worker in a CSV staff list, with their allowances. All or nothing. */
+export async function importWorkers(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const { business, user } = await requireWriter();
+    const { workers: rows, problems } = readImport(str(fd, "csv"));
+    const blocking = problems.filter((p) => p.blocking);
+    if (blocking.length)
+      return {
+        error: `Fix ${blocking.length} row${blocking.length === 1 ? "" : "s"} first: ${blocking[0].message} (row ${blocking[0].row})`,
+      };
+    if (!rows.length) return { error: "No workers to import" };
+    await db.transaction(async (tx) => {
+      for (const { row: _row, allowances, ...w } of rows) {
+        const [saved] = await tx
+          .insert(workers)
+          .values({ ...w, businessId: business.id })
+          .returning({ id: workers.id });
+        if (allowances.length)
+          await tx
+            .insert(recurringItems)
+            .values(
+              allowances.map((a) => ({
+                businessId: business.id,
+                workerId: saved.id,
+                kind: "earning" as const,
+                label: a.label,
+                amount: a.amount,
+              })),
+            );
+      }
+      await tx.insert(auditLog).values({
+        businessId: business.id,
+        userId: user.id,
+        action: "import",
+        entity: "worker",
+        detail: { count: rows.length },
+      });
+    });
+    revalidatePath("/app/workers");
+    redirect(`/app/workers?imported=${rows.length}`);
+  });
 }

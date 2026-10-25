@@ -13,11 +13,14 @@ export function WorkerForm({
   worker,
   defaultType,
   returnTo,
+  departments = [],
 }: {
   action: Action;
   worker?: Worker;
   defaultType?: Worker["type"];
   returnTo?: string;
+  /** Departments already in use, offered as suggestions. */
+  departments?: string[];
 }) {
   const [type, setType] = useState<Worker["type"]>(worker?.type ?? defaultType ?? "permanent");
   const initialMethod = worker ? (["airtel", "mtn", "zamtel"].includes(worker.payMethod) ? "mobile" : worker.payMethod) : "mobile";
@@ -59,6 +62,14 @@ export function WorkerForm({
           </Field>
           <Field label="NRC" hint="Like 123456/10/1">
             <Input name="nrc" placeholder="123456/10/1" defaultValue={worker?.nrc ?? ""} />
+          </Field>
+          <Field label="Department" hint="Optional. Groups workers on lists and reports">
+            <Input name="department" list="departments" placeholder="Like Shop or Workshop" defaultValue={worker?.department ?? ""} />
+            <datalist id="departments">
+              {departments.map((d) => (
+                <option key={d} value={d} />
+              ))}
+            </datalist>
           </Field>
           {!casual && (
             <>
