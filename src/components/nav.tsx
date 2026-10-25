@@ -62,7 +62,7 @@ export function BottomNav() {
   const path = usePathname();
   return (
     <nav
-      className="no-print glass fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
+      className="no-print glass fixed inset-x-2 !bg-white/95 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
       aria-label="Main"
     >
       {phoneItems.map((i) => (
