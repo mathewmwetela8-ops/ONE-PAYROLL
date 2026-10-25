@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 mkdirSync(here("dist"), { recursive: true });
-execFileSync(here("../node_modules/.bin/tailwindcss"), ["-i", here("styles.css"), "-o", here("dist/app.css"), "--minify"], { stdio: "inherit", cwd: here(".") });
+execFileSync(here("../node_modules/.bin/tailwindcss"), ["-i", here("styles.css"), "-o", here("dist/app.css"), "--minify"], {
+  stdio: "inherit",
+  cwd: here("."),
+});
 
 const js = await build({
   entryPoints: [here("src/main.tsx")],
@@ -17,7 +20,9 @@ const js = await build({
   format: "iife",
   target: "es2020",
   jsx: "transform",
-  tsconfig: here("tsconfig.json"),
+  // One JSX setting for every file, including the shared ones under ../src (the app uses the automatic runtime).
+  tsconfigRaw: { compilerOptions: { jsx: "react" } },
+  inject: [here("src/react-inject.ts")],
   alias: { react: here("src/react.ts") },
 });
 

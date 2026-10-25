@@ -37,11 +37,29 @@ import {
   todayZM,
   uid,
   weekStart,
+  type OutboxMessage,
   type Run,
   type State,
   type Worker,
 } from "./store";
+import { AutomationFields } from "../../src/components/automation-fields";
+import { ReportSheet } from "../../src/components/report-sheet";
 import { payslipFileName, payslipsPdf, type PayslipDoc } from "../../src/pdf/payslip";
+import { reportPdf } from "../../src/pdf/report";
+import {
+  napsaReturn,
+  nhimaReturn,
+  payeReturn,
+  paymentList,
+  payrollRegister,
+  payrollSummary,
+  reportCsv,
+  reportFileName,
+  whatIsDue,
+  type ReportBusiness,
+  type ReportRun,
+  type ReportTable,
+} from "../../src/reports/build";
 import { Badge, Button, Card, Empty, Field, ICONS, Icon, Input, Money, Notice, PageHeader, Select, Stat, buttonClass, cx } from "./ui";
 import {
   CelebrateIllustration,
@@ -49,6 +67,7 @@ import {
   Mark,
   PayIllustration,
   RegisterIllustration,
+  ReportsIllustration,
   ReturnsIllustration,
   TeamIllustration,
 } from "./illus";
@@ -66,6 +85,8 @@ type View =
   | { name: "run"; id: string }
   | { name: "payslip"; id: string }
   | { name: "returns"; month?: string }
+  | { name: "reports"; month?: string; runId?: string }
+  | { name: "print"; spec: ReportSpec; back: View }
   | { name: "settings" };
 
 type Ctx = { s: State; update: (fn: (s: State) => void) => void; go: (v: View) => void; replace: (s: State) => void };
@@ -259,7 +280,12 @@ const NAV: { view: View["name"]; label: string; icon: string; match: View["name"
     match: ["runs", "run", "runNew", "payslip"],
   },
   { view: "returns", label: "Returns", icon: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6", match: ["returns"] },
+  { view: "reports", label: "Reports", icon: ICONS.chart, match: ["reports", "print"] },
 ];
+// The phone bar has room for five: Returns live inside Reports there.
+const PHONE_NAV = NAV.filter((n) => n.view !== "returns").map((n) =>
+  n.view === "reports" ? { ...n, match: [...n.match, "returns"] as View["name"][] } : n,
+);
 
 const HASHES: Record<string, View> = {
   home: { name: "home" },
@@ -267,6 +293,7 @@ const HASHES: Record<string, View> = {
   register: { name: "register" },
   pay: { name: "runs" },
   returns: { name: "returns" },
+  reports: { name: "reports" },
   setup: { name: "settings" },
 };
 const hashFor = (v: View) => Object.entries(HASHES).find(([, x]) => x.name === v.name)?.[0];
@@ -311,7 +338,7 @@ export function App() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-20 hero">
+      <header className="no-print sticky top-[env(safe-area-inset-top,0px)] z-20 hero">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]">
           <button onClick={() => go({ name: "home" })} className="flex shrink-0 items-center gap-2" aria-label="OnePayroll home">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,.8),0_4px_10px_-4px_rgba(14,59,46,.5)] ring-1 ring-white/60">
@@ -328,6 +355,7 @@ export function App() {
                 onClick={() => go({ name: n.view } as View)}
                 className={cx(
                   "rounded-xl px-3.5 py-2 text-sm font-extrabold transition",
+                  n.view === "returns" && "hidden lg:block",
                   n.match.includes(view.name)
                     ? "bg-white text-forest shadow-[0_4px_10px_-4px_rgba(14,59,46,.5)]"
                     : "text-forest/80 hover:bg-white/40",
@@ -344,7 +372,7 @@ export function App() {
         </div>
         <div className="h-1.5 bg-gradient-to-r from-sun via-[#ffe07a] to-sun" />
       </header>
-      <div className="pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pt-3">
+      <div className="no-print pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] pt-3">
         <div className="glass mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border-sun/60 bg-[#fff6d6]/80 px-3 py-2 text-xs">
           <span>
             <strong>Test version.</strong> Sample data. Anything you change stays on this device. Approval PIN is{" "}
@@ -368,16 +396,18 @@ export function App() {
         {view.name === "runNew" && <RunNew ctx={ctx} kind={view.kind} end={view.end} />}
         {view.name === "run" && <RunDetail ctx={ctx} id={view.id} />}
         {view.name === "returns" && <Returns ctx={ctx} month={view.month} />}
+        {view.name === "reports" && <Reports ctx={ctx} month={view.month} runId={view.runId} />}
+        {view.name === "print" && <PrintView ctx={ctx} spec={view.spec} back={view.back} />}
         {view.name === "settings" && <Settings ctx={ctx} />}
       </main>
-      <footer className="hidden pb-6 text-center text-xs text-muted md:block">
+      <footer className="no-print hidden pb-6 text-center text-xs text-muted md:block">
         OnePayroll Solutions · Designed and hosted by One Digital
       </footer>
       <nav
-        className="glass fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
+        className="no-print glass fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom,0px))] z-20 grid grid-cols-5 gap-1 rounded-3xl p-1.5 md:hidden"
         aria-label="Main"
       >
-        {NAV.map((n) => {
+        {PHONE_NAV.map((n) => {
           const on = n.match.includes(view.name);
           return (
             <button
@@ -1635,8 +1665,12 @@ function RunDetail({ ctx, id }: { ctx: Ctx; id: string }) {
   const [deleteAsk, setDeleteAsk] = useState(false);
   const approve = useForm((fd) => {
     if (String(fd.get("pin")) !== s.business.pin) throw new PayrollError("That PIN is not right");
-    update((st) => approveRun(st, id));
-    return "Approved";
+    let sent = "";
+    update((st) => {
+      approveRun(st, id);
+      sent = sendAfterApproval(st, id);
+    });
+    return sent ? `Approved. ${sent}` : "Approved";
   });
   const adj = useForm((fd, form) => {
     const label = String(fd.get("label") ?? "").trim();
@@ -2318,7 +2352,466 @@ function Returns({ ctx, month: m }: { ctx: Ctx; month?: string }) {
   );
 }
 
+// ---------- reports and sending ----------
+
+const MONTH_REPORTS = ["payroll-summary", "whats-due", "paye-return", "napsa-return", "nhima-return"] as const;
+const RUN_REPORTS = ["payroll-register", "payment-list", "payslips"] as const;
+type ReportKind = (typeof MONTH_REPORTS)[number] | (typeof RUN_REPORTS)[number];
+type ReportSpec = { kind: ReportKind; month?: string; runId?: string };
+const REPORT_INFO: Record<ReportKind, { title: string; about: string }> = {
+  "payroll-summary": { title: "Payroll summary", about: "Every pay run in the month with totals" },
+  "whats-due": { title: "What is due", about: "PAYE, NAPSA, NHIMA and SDL to pay by the 10th" },
+  "paye-return": { title: "PAYE return", about: "For ZRA, one line per employee" },
+  "napsa-return": { title: "NAPSA return", about: "Pension contributions, employee and employer" },
+  "nhima-return": { title: "NHIMA return", about: "Health insurance contributions" },
+  "payroll-register": { title: "Payroll register", about: "Everyone's pay and deductions in this run" },
+  "payment-list": { title: "Payment list", about: "Who gets paid where, for the bank or wallets" },
+  payslips: { title: "Payslips", about: "Every worker's payslip, one page each" },
+};
+const CHANNEL_LABEL = { email: "Email", sms: "SMS", whatsapp: "WhatsApp" } as const;
+type Channel = keyof typeof CHANNEL_LABEL;
+
+const reportBusiness = (s: State): ReportBusiness => ({
+  name: s.business.name,
+  tpin: s.business.tpin,
+  napsaNo: s.business.napsaNo,
+  nhimaNo: s.business.nhimaNo,
+});
+const reportRun = (r: Run): ReportRun => ({
+  reference: r.reference,
+  kindLabel: r.kind === "monthly" ? "Monthly payroll" : "Casual workers",
+  period: runPeriod(r),
+  payDate: longDate(r.payDate),
+  status: r.status,
+});
+
+function buildTable(s: State, spec: ReportSpec): ReportTable | null {
+  const b = reportBusiness(s);
+  if (spec.runId) {
+    const run = s.runs.find((r) => r.id === spec.runId);
+    if (!run) return null;
+    const lines = s.payslips
+      .filter((p) => p.runId === run.id)
+      .map((p) => {
+        const w = s.workers.find((x) => x.id === p.workerId)!;
+        return {
+          name: name(w),
+          nrc: w.nrc,
+          paidTo: payMethodLabel(p.payMethod),
+          account:
+            p.payMethod === "bank" ? [w.bankName, w.accountNumber].filter(Boolean).join(" ") : w.msisdn ? formatMsisdn(w.msisdn) : null,
+          result: p.result,
+        };
+      })
+      .sort((x, y) => x.name.localeCompare(y.name));
+    if (spec.kind === "payroll-register") return payrollRegister(b, reportRun(run), lines);
+    if (spec.kind === "payment-list") return paymentList(b, reportRun(run), lines);
+    return null;
+  }
+  const month = spec.month!;
+  const label = monthName(month);
+  const rows = returnRows(s, month).map((r) => ({ ...r, nrc: r.nrc?.startsWith("id:") ? null : r.nrc }));
+  const sm = statutorySummary(month, rows);
+  const due = longDate(sm.dueDate);
+  if (spec.kind === "payroll-summary") {
+    const runs = s.runs
+      .filter((r) => s.payslips.some((p) => p.runId === r.id && p.taxMonth === month))
+      .sort((a, b2) => (a.payDate < b2.payDate ? -1 : 1));
+    return payrollSummary(
+      b,
+      label,
+      month,
+      runs.map((r) => ({
+        ...reportRun(r),
+        results: s.payslips.filter((p) => p.runId === r.id && p.taxMonth === month).map((p) => p.result),
+      })),
+    );
+  }
+  if (spec.kind === "whats-due") return whatIsDue(b, label, due, sm);
+  if (spec.kind === "paye-return") return payeReturn(b, label, month, due, rows);
+  if (spec.kind === "napsa-return") return napsaReturn(b, label, month, due, rows);
+  if (spec.kind === "nhima-return") return nhimaReturn(b, label, month, due, rows);
+  return null;
+}
+
+async function buildPdf(s: State, spec: ReportSpec): Promise<{ filename: string; bytes: Uint8Array } | null> {
+  if (spec.kind === "payslips") {
+    const run = s.runs.find((r) => r.id === spec.runId);
+    if (!run || run.status === "draft") return null;
+    const docs = s.payslips.filter((p) => p.runId === run.id).map((p) => slipDoc(s, p));
+    return { filename: `payslips-${run.reference.toLowerCase()}.pdf`, bytes: await payslipsPdf(docs) };
+  }
+  const t = buildTable(s, spec);
+  return t && { filename: reportFileName(t, "pdf"), bytes: await reportPdf(t) };
+}
+
+const specFile = (s: State, spec: ReportSpec) => {
+  if (spec.kind === "payslips") {
+    const run = s.runs.find((r) => r.id === spec.runId);
+    return `payslips-${run?.reference.toLowerCase() ?? "run"}.pdf`;
+  }
+  const t = buildTable(s, spec);
+  return t ? reportFileName(t, "pdf") : "report.pdf";
+};
+
+function outbox(st: State, m: Omit<OutboxMessage, "id" | "at">) {
+  st.outbox.unshift({ ...m, id: uid(), at: Date.now() });
+  st.outbox.splice(60);
+}
+
+/** Everyone in a run gets their payslip on each channel they can be reached on. Returns a summary line. */
+function sendPayslipsTo(st: State, runId: string, channels: Channel[], trigger: "manual" | "auto"): string {
+  const run = st.runs.find((r) => r.id === runId)!;
+  const period = runPeriod(run);
+  let n = 0;
+  const skipped: string[] = [];
+  for (const p of st.payslips.filter((x) => x.runId === runId)) {
+    const w = st.workers.find((x) => x.id === p.workerId)!;
+    const phone = w.msisdn ?? (w.phone ? normalizeMsisdn(w.phone) : null);
+    for (const channel of channels) {
+      const to = channel === "email" ? w.email : phone;
+      if (!to) {
+        skipped.push(`${name(w)} (no ${channel === "email" ? "email" : "phone"})`);
+        continue;
+      }
+      outbox(st, {
+        channel,
+        to: channel === "email" ? to : formatMsisdn(to),
+        toName: name(w),
+        subject: channel === "email" ? `Your payslip from ${st.business.name} for ${period}` : null,
+        body: payslipMessage(w, st.business.name, period, p.result.net),
+        attachments: channel === "email" ? [payslipFileName(name(w), run.reference)] : [],
+        trigger,
+      });
+      n++;
+    }
+  }
+  return `${n} payslip message${n === 1 ? "" : "s"} added to the outbox${skipped.length ? `. Skipped: ${skipped.join(", ")}` : ""}.`;
+}
+
+function emailReportsTo(st: State, to: string, specs: ReportSpec[], trigger: "manual" | "auto") {
+  const titles = specs.map((sp) => REPORT_INFO[sp.kind].title);
+  outbox(st, {
+    channel: "email",
+    to,
+    toName: null,
+    subject: `${st.business.name}: ${titles.join(", ")}`,
+    body: `Attached from ${st.business.name}: ${titles.join(", ")}.`,
+    attachments: specs.map((sp) => specFile(st, sp)),
+    trigger,
+  });
+}
+
+/** What the business has switched on to happen when a pay run is approved. */
+function sendAfterApproval(st: State, runId: string): string {
+  const b = st.business;
+  const channels = (["whatsapp", "sms", "email"] as Channel[]).filter(
+    (c) => ({ whatsapp: b.autoPayslipWhatsapp, sms: b.autoPayslipSms, email: b.autoPayslipEmail })[c],
+  );
+  const parts: string[] = [];
+  if (channels.length) {
+    sendPayslipsTo(st, runId, channels, "auto");
+    parts.push(`Payslips sent by ${channels.map((c) => CHANNEL_LABEL[c]).join(" and ")}`);
+  }
+  if (b.autoReportsEmail && b.reportsEmail) {
+    emailReportsTo(
+      st,
+      b.reportsEmail,
+      RUN_REPORTS.map((kind) => ({ kind, runId })),
+      "auto",
+    );
+    parts.push("reports emailed to your accountant");
+  }
+  return parts.length ? `${parts.join(", ")} (see the outbox in Reports).` : "";
+}
+
+function ReportRow({ ctx, spec, disabled, onPrint }: { ctx: Ctx; spec: ReportSpec; disabled?: string; onPrint: () => void }) {
+  const { s, update } = ctx;
+  const info = REPORT_INFO[spec.kind];
+  const files = useFileOffer();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const small = "min-h-9 px-3 text-xs";
+  const pdf = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const f = await buildPdf(s, spec);
+      if (!f) return setMsg({ kind: "error", text: "Nothing to show yet." });
+      const r = await savePdf(f.filename, f.bytes);
+      setMsg(r === "saved" ? { kind: "ok", text: `Saved ${f.filename}` } : { kind: "error", text: "The download was cancelled." });
+    } catch (e) {
+      setMsg({ kind: "error", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const email = useForm((fd) => {
+    const to = String(fd.get("to") ?? "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new PayrollError("Enter a valid email address");
+    update((st) => emailReportsTo(st, to, [spec], "manual"));
+    return `Added to the outbox for ${to}. In the test drive nothing is really sent.`;
+  });
+  return (
+    <li className="rounded-2xl bg-white/60 p-3 ring-1 ring-white">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-bold">{info.title}</div>
+          <div className="text-xs text-muted">{disabled ?? info.about}</div>
+        </div>
+        {!disabled && (
+          <div className="flex flex-wrap gap-1.5">
+            <Button className={small} onClick={pdf} disabled={busy}>
+              <Icon d={ICONS.download} />
+              {busy ? "…" : "PDF"}
+            </Button>
+            <Button variant="dark" className={small} onClick={onPrint}>
+              <Icon d={ICONS.print} />
+              Print
+            </Button>
+            {spec.kind !== "payslips" && (
+              <Button
+                variant="ghost"
+                className={small}
+                onClick={() => {
+                  const t = buildTable(s, spec);
+                  if (t) files.offer(reportFileName(t, "csv"), reportCsv(t).replace(/^﻿/, ""));
+                }}
+              >
+                Excel
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {!disabled && (
+        <>
+          <button className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-brand-dark" onClick={() => setEmailOpen((o) => !o)}>
+            <Icon d={ICONS.mail} className="h-3.5 w-3.5" /> Email this report
+          </button>
+          {emailOpen && (
+            <form onSubmit={email.onSubmit} className="mt-2">
+              <div className="flex gap-2">
+                <Input name="to" type="email" required defaultValue={s.business.reportsEmail ?? ""} aria-label="Email address" />
+                <Button type="submit" className="shrink-0">
+                  Send
+                </Button>
+              </div>
+              {email.msg}
+            </form>
+          )}
+        </>
+      )}
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {files.panel}
+    </li>
+  );
+}
+
+function Reports({ ctx, month: m, runId }: { ctx: Ctx; month?: string; runId?: string }) {
+  const { s, go, update } = ctx;
+  const month = m ?? dueMonthFor(todayZM());
+  const runs = [...s.runs].sort((a, b) => (a.payDate < b.payDate ? 1 : a.payDate > b.payDate ? -1 : b.createdAt - a.createdAt));
+  const run = runs.find((r) => r.id === runId) ?? runs[0];
+  const back: View = { name: "reports", month, runId: run?.id };
+  const [pdfMsg, setPdfMsg] = useState<string | null>(null);
+  const print = async (spec: ReportSpec) => {
+    if (spec.kind !== "payslips") return go({ name: "print", spec, back });
+    // Payslips print best from their PDF, one page per worker.
+    const f = await buildPdf(s, spec);
+    if (f && (await savePdf(f.filename, f.bytes)) === "saved") setPdfMsg(`Saved ${f.filename}. Open it to print, one page per worker.`);
+  };
+  const send = useForm((fd) => {
+    const channels = (["whatsapp", "sms", "email"] as Channel[]).filter((c) => fd.get(c) === "on");
+    if (!channels.length) throw new PayrollError("Tick at least one way to send");
+    let out = "";
+    update((st) => (out = sendPayslipsTo(st, run!.id, channels, "manual")));
+    return `${out} In the test drive nothing is really sent.`;
+  });
+  const auto = [
+    s.business.autoPayslipWhatsapp && "WhatsApp",
+    s.business.autoPayslipSms && "SMS",
+    s.business.autoPayslipEmail && "email",
+  ].filter(Boolean);
+  return (
+    <>
+      <PageHeader
+        art={<ReportsIllustration className="h-32 w-auto sm:h-36" />}
+        title="Reports"
+        sub="Every report in one place. Save it as a PDF, print it, open it in Excel or email it."
+      />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          title="Monthly reports"
+          action={
+            <Input
+              type="month"
+              value={month}
+              onChange={(e) => e.target.value && go({ name: "reports", month: e.target.value, runId: run?.id })}
+              className="min-h-9 w-auto py-1 text-sm"
+              aria-label="Month"
+            />
+          }
+        >
+          <p className="mb-2 text-xs text-muted">For {monthName(month)}, from approved payrolls.</p>
+          <ul className="space-y-2">
+            {MONTH_REPORTS.map((kind) => (
+              <ReportRow key={kind + month} ctx={ctx} spec={{ kind, month }} onPrint={() => print({ kind, month })} />
+            ))}
+          </ul>
+        </Card>
+        <Card
+          title="Pay run reports"
+          action={
+            runs.length > 0 && (
+              <select
+                value={run?.id}
+                onChange={(e) => go({ name: "reports", month, runId: e.target.value })}
+                className="min-h-9 rounded-xl border border-line bg-white px-2 text-sm"
+                aria-label="Pay run"
+              >
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.reference} ({r.status})
+                  </option>
+                ))}
+              </select>
+            )
+          }
+        >
+          {!run ? (
+            <Empty title="No pay runs yet">Run payroll first, then its reports show here.</Empty>
+          ) : (
+            <>
+              <p className="mb-2 text-xs text-muted">
+                <button className="font-bold underline" onClick={() => go({ name: "run", id: run.id })}>
+                  {run.reference}
+                </button>{" "}
+                · paid {longDate(run.payDate)}
+              </p>
+              <ul className="space-y-2">
+                {RUN_REPORTS.map((kind) => (
+                  <ReportRow
+                    key={kind + run.id}
+                    ctx={ctx}
+                    spec={{ kind, runId: run.id }}
+                    onPrint={() => print({ kind, runId: run.id })}
+                    disabled={kind === "payslips" && run.status === "draft" ? "Approve the payroll first to get payslips" : undefined}
+                  />
+                ))}
+              </ul>
+              {pdfMsg && <Notice kind="ok">{pdfMsg}</Notice>}
+            </>
+          )}
+        </Card>
+        {run && (
+          <Card title="Send payslips to workers">
+            {run.status === "draft" ? (
+              <p className="text-sm text-muted">Approve {run.reference} first. Then you can send everyone their payslip here.</p>
+            ) : (
+              <form onSubmit={send.onSubmit} className="space-y-3">
+                <p className="text-sm text-muted">
+                  Sends each worker in {run.reference} a message with their net pay and a link to their payslip. Email includes the PDF.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(["whatsapp", "sms", "email"] as Channel[]).map((c) => (
+                    <label key={c} className="flex items-center gap-2 rounded-2xl bg-white/60 p-3 text-sm font-bold ring-1 ring-white">
+                      <input type="checkbox" name={c} defaultChecked={c !== "email"} className="h-5 w-5 accent-[#2fcb74]" />
+                      {CHANNEL_LABEL[c]}
+                    </label>
+                  ))}
+                </div>
+                <Button type="submit" className="w-full">
+                  <Icon d={ICONS.send} />
+                  Send payslips now
+                </Button>
+                {send.msg}
+              </form>
+            )}
+            <p className="mt-3 text-xs text-muted">
+              {auto.length
+                ? `Automatic: payslips go out by ${auto.join(", ")} when you approve a pay run.`
+                : "Want this done for you on every approval?"}{" "}
+              <button className="font-bold text-brand-dark underline" onClick={() => go({ name: "settings" })}>
+                {auto.length ? "Change" : "Turn on automatic sending"}
+              </button>
+            </p>
+          </Card>
+        )}
+        <Card title="Outbox" className={cx(!run && "lg:col-span-2")}>
+          <p className="mb-3 rounded-xl bg-sun/25 p-3 text-xs">
+            Test drive: messages wait here instead of going out. In the live app they are sent by WhatsApp, SMS and email.
+          </p>
+          {s.outbox.length === 0 ? (
+            <p className="text-sm text-muted">Nothing sent yet. Approve a pay run or send a report.</p>
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {s.outbox.slice(0, 15).map((m) => (
+                <li key={m.id} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-bold">
+                      {CHANNEL_LABEL[m.channel]} to {m.toName ?? m.to}
+                    </div>
+                    <div className="truncate text-xs text-muted">
+                      {m.subject ?? m.body}
+                      {m.attachments.length > 0 && ` · ${m.attachments.join(", ")}`}
+                    </div>
+                    <div className="text-[11px] text-muted">
+                      {m.trigger === "auto" ? "Automatic · " : ""}
+                      {new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                    </div>
+                  </div>
+                  <Badge tone="good">Ready</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+/** A report laid out for paper, with the print dialog opened for you where the preview allows it. */
+function PrintView({ ctx, spec, back }: { ctx: Ctx; spec: ReportSpec; back: View }) {
+  const { s, go } = ctx;
+  const t = buildTable(s, spec);
+  const [blocked, setBlocked] = useState(false);
+  const print = async () => setBlocked(!(await tryPrint()));
+  useEffect(() => {
+    const id = setTimeout(print, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!t) return <Empty title="Nothing to print" />;
+  return (
+    <>
+      <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" onClick={() => go(back)}>
+          ← Reports
+        </Button>
+        <Button variant="dark" onClick={print}>
+          <Icon d={ICONS.print} />
+          Print
+        </Button>
+      </div>
+      {blocked && (
+        <div className="no-print mb-4">
+          <Notice kind="error">
+            Printing is blocked in this preview. Go back and save the PDF, then print it from your phone or computer.
+          </Notice>
+        </div>
+      )}
+      <ReportSheet t={t} />
+    </>
+  );
+}
+
 // ---------- settings ----------
+
+// In the test drive every channel "works": messages go to the outbox.
+const READY = { ready: true, provider: "Test drive" };
 
 function Settings({ ctx }: { ctx: Ctx }) {
   const { s, update } = ctx;
@@ -2342,10 +2835,32 @@ function Settings({ ctx }: { ctx: Ctx }) {
         proRataBasis: str("proRataBasis") === "working" ? "working" : "calendar",
         workersCompBp: Math.round(wc * 100),
         pin,
+        autoPayslipEmail: b.autoPayslipEmail,
+        autoPayslipSms: b.autoPayslipSms,
+        autoPayslipWhatsapp: b.autoPayslipWhatsapp,
+        reportsEmail: b.reportsEmail,
+        autoReportsEmail: b.autoReportsEmail,
       };
       st.audit.unshift({ at: Date.now(), text: "Settings changed" });
     });
     return "Settings saved";
+  });
+  const automation = useForm((fd) => {
+    const reportsEmail = String(fd.get("reportsEmail") ?? "").trim() || null;
+    if (reportsEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reportsEmail)) throw new PayrollError("Enter a valid email address for reports");
+    const autoReportsEmail = fd.get("autoReportsEmail") === "on";
+    if (autoReportsEmail && !reportsEmail) throw new PayrollError("Add the email address that should get the reports");
+    update((st) => {
+      Object.assign(st.business, {
+        autoPayslipEmail: fd.get("autoPayslipEmail") === "on",
+        autoPayslipSms: fd.get("autoPayslipSms") === "on",
+        autoPayslipWhatsapp: fd.get("autoPayslipWhatsapp") === "on",
+        reportsEmail,
+        autoReportsEmail,
+      });
+      st.audit.unshift({ at: Date.now(), text: "Automatic sending changed" });
+    });
+    return "Automatic sending saved";
   });
   return (
     <>
@@ -2395,18 +2910,29 @@ function Settings({ ctx }: { ctx: Ctx }) {
             {msg}
           </form>
         </Card>
-        <Card title="Activity">
-          <ul className="space-y-2 text-xs">
-            {s.audit.slice(0, 15).map((a, i) => (
-              <li key={i} className="flex justify-between gap-2">
-                <span>{a.text}</span>
-                <span className="shrink-0 text-muted">
-                  {new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="space-y-4">
+          <Card title="Send automatically">
+            <form onSubmit={automation.onSubmit} className="space-y-3">
+              <AutomationFields b={b} setup={{ email: READY, sms: READY, whatsapp: READY }} />
+              <Button type="submit" className="w-full">
+                Save
+              </Button>
+              {automation.msg}
+            </form>
+          </Card>
+          <Card title="Activity">
+            <ul className="space-y-2 text-xs">
+              {s.audit.slice(0, 15).map((a, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span>{a.text}</span>
+                  <span className="shrink-0 text-muted">
+                    {new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
       </div>
     </>
   );

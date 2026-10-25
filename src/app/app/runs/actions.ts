@@ -3,12 +3,15 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { db } from "@/db";
 import { auditLog, memberships, payRuns, payslips, runAdjustments, workers } from "@/db/schema";
 import { monthEnd, monthStart, toNgwee } from "@/engine";
 import { requireWriter, verifySecret } from "@/lib/auth";
 import { safe, str } from "@/lib/action";
 import { approveRun, calculateRun, PayrollError } from "@/lib/payroll";
+import { afterApproval } from "@/lib/reports";
+import { baseUrl } from "@/lib/share";
 import type { ActionState } from "@/components/forms";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,7 +142,13 @@ export async function approve(runId: string, _: ActionState, fd: FormData) {
       throw e;
     }
     revalidatePath(`/app/runs/${runId}`);
-    return { ok: "Approved. Pay your workers and send their payslips below." };
+    // Payslips and reports go out after the response, so approval never waits on a slow provider.
+    const url = await baseUrl();
+    after(() => afterApproval(business, runId, url, user.id));
+    const auto = business.autoPayslipEmail || business.autoPayslipSms || business.autoPayslipWhatsapp;
+    return {
+      ok: auto ? "Approved. Payslips are on their way to your workers." : "Approved. Pay your workers and send their payslips below.",
+    };
   });
 }
 

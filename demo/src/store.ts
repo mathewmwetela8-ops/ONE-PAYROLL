@@ -28,6 +28,12 @@ export type Business = {
   proRataBasis: "calendar" | "working";
   workersCompBp: number;
   pin: string;
+  /** Send each worker their payslip on these channels when a pay run is approved. */
+  autoPayslipEmail: boolean;
+  autoPayslipSms: boolean;
+  autoPayslipWhatsapp: boolean;
+  reportsEmail: string | null;
+  autoReportsEmail: boolean;
 };
 
 export type Worker = {
@@ -99,6 +105,18 @@ export type Adjustment = {
 };
 export type Payslip = { id: string; runId: string; workerId: string; taxMonth: string; result: PayResult; payMethod: PayMethod };
 export type Audit = { at: number; text: string };
+/** In the test drive nothing is really sent: messages land here so testers can see what would go out. */
+export type OutboxMessage = {
+  id: string;
+  at: number;
+  channel: "email" | "sms" | "whatsapp";
+  to: string;
+  toName: string | null;
+  subject: string | null;
+  body: string;
+  attachments: string[];
+  trigger: "manual" | "auto";
+};
 
 export type State = {
   v: 1;
@@ -110,6 +128,7 @@ export type State = {
   adjustments: Adjustment[];
   payslips: Payslip[];
   audit: Audit[];
+  outbox: OutboxMessage[];
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -275,6 +294,11 @@ export function seed(): State {
       proRataBasis: "calendar",
       workersCompBp: 0,
       pin: "1234",
+      autoPayslipEmail: false,
+      autoPayslipSms: true,
+      autoPayslipWhatsapp: true,
+      reportsEmail: "accounts@chilangafresh.co.zm",
+      autoReportsEmail: true,
     },
     workers,
     recurring: [
@@ -295,6 +319,7 @@ export function seed(): State {
     adjustments: [],
     payslips: [],
     audit: [{ at: Date.now(), text: "Sample business created" }],
+    outbox: [],
   };
 
   // Last month's payroll, already approved and paid, so history and returns have something in them.
@@ -323,7 +348,12 @@ export function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.v === 1) return s;
+      if (s.v === 1) {
+        // Saved before reports and sending existed.
+        s.outbox ??= [];
+        s.business = { ...seed().business, ...s.business };
+        return s;
+      }
     }
   } catch {
     // Storage blocked or unreadable: start from the sample.

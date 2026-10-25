@@ -3,8 +3,10 @@ import { db } from "@/db";
 import { auditLog, users } from "@/db/schema";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { AutomationFields } from "@/components/automation-fields";
 import { requireBusiness } from "@/lib/auth";
-import { changePin, saveBusiness } from "./actions";
+import { channelSetup } from "@/lib/delivery";
+import { changePin, saveAutomation, saveBusiness } from "./actions";
 
 export const metadata = { title: "Settings" };
 
@@ -87,6 +89,12 @@ export default async function SettingsPage() {
           </ActionForm>
         </Card>
         <div className="space-y-4">
+          <Card title="Send automatically">
+            <ActionForm action={saveAutomation} className="space-y-3">
+              <AutomationFields b={b} setup={channelSetup()} />
+              <SubmitButton className="w-full">Save</SubmitButton>
+            </ActionForm>
+          </Card>
           <Card title="Approval PIN">
             <ActionForm action={changePin} className="space-y-3">
               <Field label="Current PIN">

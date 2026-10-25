@@ -51,6 +51,13 @@ export const businesses = pgTable("businesses", {
   workersCompBp: integer("workers_comp_bp").notNull().default(0),
   fundingMethod: text("funding_method", { enum: ["airtel", "mtn", "zamtel", "bank"] }),
   fundingAccount: text("funding_account"),
+  /** Send each worker their payslip on these channels as soon as a pay run is approved. */
+  autoPayslipEmail: boolean("auto_payslip_email").notNull().default(false),
+  autoPayslipSms: boolean("auto_payslip_sms").notNull().default(false),
+  autoPayslipWhatsapp: boolean("auto_payslip_whatsapp").notNull().default(false),
+  /** Usually the accountant. Gets the payroll register and payslips when a pay run is approved, if switched on. */
+  reportsEmail: text("reports_email"),
+  autoReportsEmail: boolean("auto_reports_email").notNull().default(false),
   plan: text("plan", { enum: ["free", "starter"] })
     .notNull()
     .default("free"),
@@ -257,6 +264,33 @@ export const auditLog = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("audit_business_idx").on(t.businessId, t.at)],
+);
+
+/** Every email, SMS and WhatsApp message OnePayroll sends or tries to send, so the owner can see what went out. */
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    channel: text("channel", { enum: ["email", "sms", "whatsapp"] }).notNull(),
+    recipient: text("recipient").notNull(),
+    recipientName: text("recipient_name"),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
+    trigger: text("trigger", { enum: ["manual", "auto"] }).notNull(),
+    runId: uuid("run_id").references(() => payRuns.id, { onDelete: "set null" }),
+    workerId: uuid("worker_id").references(() => workers.id, { onDelete: "set null" }),
+    /** not_set_up: no provider is configured for this channel yet, so nothing left the building. */
+    status: text("status", { enum: ["sent", "failed", "not_set_up", "test"] }).notNull(),
+    providerId: text("provider_id"),
+    error: text("error"),
+    sentBy: uuid("sent_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_business_idx").on(t.businessId, t.createdAt)],
 );
 
 export type Business = typeof businesses.$inferSelect;

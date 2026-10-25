@@ -52,7 +52,7 @@ export function statutorySummary(month: string, rows: ReturnRow[]): StatutorySum
 const k = (n: Ngwee) => formatK(n, { symbol: false }).replace(/,/g, "");
 
 /** Group several payments to the same worker in a month into one line. */
-function byWorker(rows: ReturnRow[]): ReturnRow[] {
+export function byWorker(rows: ReturnRow[]): ReturnRow[] {
   const map = new Map<string, ReturnRow>();
   for (const row of rows) {
     const key = row.nrc || row.name;

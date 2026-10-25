@@ -61,3 +61,29 @@ export async function changePin(_: ActionState, fd: FormData) {
     return { ok: "PIN changed" };
   });
 }
+
+export async function saveAutomation(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const { business, user, membership } = await requireBusiness();
+    if (membership.role !== "owner" && membership.role !== "admin") return { error: "Only the owner can change settings" };
+    const reportsEmail = opt(fd, "reportsEmail");
+    if (reportsEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reportsEmail)) return { error: "Enter a valid email address for reports" };
+    const autoReportsEmail = fd.get("autoReportsEmail") === "on";
+    if (autoReportsEmail && !reportsEmail) return { error: "Add the email address that should get the reports" };
+    await db
+      .update(businesses)
+      .set({
+        autoPayslipEmail: fd.get("autoPayslipEmail") === "on",
+        autoPayslipSms: fd.get("autoPayslipSms") === "on",
+        autoPayslipWhatsapp: fd.get("autoPayslipWhatsapp") === "on",
+        reportsEmail,
+        autoReportsEmail,
+      })
+      .where(eq(businesses.id, business.id));
+    await db
+      .insert(auditLog)
+      .values({ businessId: business.id, userId: user.id, action: "update", entity: "automation", entityId: business.id });
+    revalidatePath("/app", "layout");
+    return { ok: "Automatic sending saved" };
+  });
+}

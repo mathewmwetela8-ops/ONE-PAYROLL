@@ -173,6 +173,9 @@ export const ICONS = {
   check: "M5 12l5 5 9-10",
   print: "M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z",
   download: "M12 3v12M7 10l5 5 5-5M4 21h16",
+  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
+  send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 };
 
 export function Icon({ d, className }: { d: string; className?: string }) {
