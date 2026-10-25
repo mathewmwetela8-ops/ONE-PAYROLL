@@ -42,21 +42,33 @@ export const businesses = pgTable("businesses", {
   email: text("email"),
   address: text("address"),
   payDay: integer("pay_day").notNull().default(25),
-  nhimaOn: text("nhima_on", { enum: ["gross", "basic"] }).notNull().default("gross"),
-  proRataBasis: text("pro_rata_basis", { enum: ["calendar", "working"] }).notNull().default("calendar"),
+  nhimaOn: text("nhima_on", { enum: ["gross", "basic"] })
+    .notNull()
+    .default("gross"),
+  proRataBasis: text("pro_rata_basis", { enum: ["calendar", "working"] })
+    .notNull()
+    .default("calendar"),
   workersCompBp: integer("workers_comp_bp").notNull().default(0),
   fundingMethod: text("funding_method", { enum: ["airtel", "mtn", "zamtel", "bank"] }),
   fundingAccount: text("funding_account"),
-  plan: text("plan", { enum: ["free", "starter"] }).notNull().default("free"),
+  plan: text("plan", { enum: ["free", "starter"] })
+    .notNull()
+    .default("free"),
   createdAt: createdAt(),
 });
 
 export const memberships = pgTable(
   "memberships",
   {
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["owner", "admin", "viewer"] }).notNull().default("owner"),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["owner", "admin", "viewer"] })
+      .notNull()
+      .default("owner"),
     approvalPinHash: text("approval_pin_hash"),
     createdAt: createdAt(),
   },
@@ -65,7 +77,9 @@ export const memberships = pgTable(
 
 export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   businessId: uuid("business_id").references(() => businesses.id, { onDelete: "set null" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
@@ -77,7 +91,9 @@ export const workers = pgTable(
   "workers",
   {
     id: id(),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
     type: text("type", { enum: ["permanent", "contract", "casual"] }).notNull(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
@@ -90,12 +106,16 @@ export const workers = pgTable(
     jobTitle: text("job_title"),
     startDate: date("start_date"),
     endDate: date("end_date"),
-    payFrequency: text("pay_frequency", { enum: ["monthly", "weekly", "daily"] }).notNull().default("monthly"),
+    payFrequency: text("pay_frequency", { enum: ["monthly", "weekly", "daily"] })
+      .notNull()
+      .default("monthly"),
     basicMonthly: money("basic_monthly").notNull().default(0),
     dailyRate: money("daily_rate").notNull().default(0),
     overtimeHourly: money("overtime_hourly").notNull().default(0),
     pieceRates: jsonb("piece_rates").$type<PieceRates>().notNull().default({}),
-    payMethod: text("pay_method", { enum: ["airtel", "mtn", "zamtel", "bank", "cash"] }).notNull().default("cash"),
+    payMethod: text("pay_method", { enum: ["airtel", "mtn", "zamtel", "bank", "cash"] })
+      .notNull()
+      .default("cash"),
     msisdn: text("msisdn"),
     bankName: text("bank_name"),
     bankBranch: text("bank_branch"),
@@ -108,15 +128,21 @@ export const workers = pgTable(
   },
   (t) => [
     index("workers_business_idx").on(t.businessId),
-    uniqueIndex("workers_business_nrc_idx").on(t.businessId, t.nrc).where(sql`${t.nrc} is not null`),
+    uniqueIndex("workers_business_nrc_idx")
+      .on(t.businessId, t.nrc)
+      .where(sql`${t.nrc} is not null`),
   ],
 );
 
 /** Allowances and deductions that repeat every pay run until stopped. */
 export const recurringItems = pgTable("recurring_items", {
   id: id(),
-  businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-  workerId: uuid("worker_id").notNull().references(() => workers.id, { onDelete: "cascade" }),
+  businessId: uuid("business_id")
+    .notNull()
+    .references(() => businesses.id, { onDelete: "cascade" }),
+  workerId: uuid("worker_id")
+    .notNull()
+    .references(() => workers.id, { onDelete: "cascade" }),
   kind: text("kind", { enum: ["earning", "deduction"] }).notNull(),
   label: text("label").notNull(),
   amount: money("amount").notNull(),
@@ -132,8 +158,12 @@ export const registerEntries = pgTable(
   "register_entries",
   {
     id: id(),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-    workerId: uuid("worker_id").notNull().references(() => workers.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workers.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
     present: boolean("present").notNull().default(true),
     days: numeric("days", { precision: 4, scale: 2, mode: "number" }).notNull().default(1),
@@ -149,13 +179,17 @@ export const payRuns = pgTable(
   "pay_runs",
   {
     id: id(),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: ["monthly", "casual"] }).notNull(),
     periodStart: date("period_start").notNull(),
     periodEnd: date("period_end").notNull(),
     payDate: date("pay_date").notNull(),
     reference: text("reference").notNull(),
-    status: text("status", { enum: ["draft", "approved", "paid"] }).notNull().default("draft"),
+    status: text("status", { enum: ["draft", "approved", "paid"] })
+      .notNull()
+      .default("draft"),
     approvedBy: uuid("approved_by").references(() => users.id),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -166,9 +200,15 @@ export const payRuns = pgTable(
 /** One-off pay for a single run: overtime, a bonus, an advance. */
 export const runAdjustments = pgTable("run_adjustments", {
   id: id(),
-  businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-  runId: uuid("run_id").notNull().references(() => payRuns.id, { onDelete: "cascade" }),
-  workerId: uuid("worker_id").notNull().references(() => workers.id, { onDelete: "cascade" }),
+  businessId: uuid("business_id")
+    .notNull()
+    .references(() => businesses.id, { onDelete: "cascade" }),
+  runId: uuid("run_id")
+    .notNull()
+    .references(() => payRuns.id, { onDelete: "cascade" }),
+  workerId: uuid("worker_id")
+    .notNull()
+    .references(() => workers.id, { onDelete: "cascade" }),
   kind: text("kind", { enum: ["earning", "deduction"] }).notNull(),
   label: text("label").notNull(),
   amount: money("amount").notNull(),
@@ -179,29 +219,36 @@ export const payslips = pgTable(
   "payslips",
   {
     id: id(),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
-    runId: uuid("run_id").notNull().references(() => payRuns.id, { onDelete: "cascade" }),
-    workerId: uuid("worker_id").notNull().references(() => workers.id),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => payRuns.id, { onDelete: "cascade" }),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workers.id),
     taxMonth: text("tax_month").notNull(),
     result: jsonb("result").$type<PayResult>().notNull(),
     gross: money("gross").notNull(),
     net: money("net").notNull(),
     shareToken: text("share_token").notNull().unique(),
     payMethod: text("pay_method").notNull(),
-    payoutStatus: text("payout_status", { enum: ["pending", "sent", "paid", "failed"] }).notNull().default("pending"),
+    payoutStatus: text("payout_status", { enum: ["pending", "sent", "paid", "failed"] })
+      .notNull()
+      .default("pending"),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex("payslips_run_worker_idx").on(t.runId, t.workerId),
-    index("payslips_worker_month_idx").on(t.workerId, t.taxMonth),
-  ],
+  (t) => [uniqueIndex("payslips_run_worker_idx").on(t.runId, t.workerId), index("payslips_worker_month_idx").on(t.workerId, t.taxMonth)],
 );
 
 export const auditLog = pgTable(
   "audit_log",
   {
     id: id(),
-    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
     userId: uuid("user_id").references(() => users.id),
     action: text("action").notNull(),
     entity: text("entity").notNull(),

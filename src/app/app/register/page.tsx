@@ -52,13 +52,17 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       />
 
       <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-white p-2 ring-1 ring-line">
-        <Link href={`/app/register?date=${addDays(date, -1)}`} className={buttonClass("ghost")} aria-label="Previous day">←</Link>
-        <form className="flex items-center gap-2">
+        <Link href={`/app/register?date=${addDays(date, -1)}`} className={buttonClass("ghost", "shrink-0 px-3")} aria-label="Previous day">
+          ←
+        </Link>
+        <form className="flex min-w-0 flex-1 items-center gap-2">
           <span className="hidden font-bold sm:inline">{shortDate(date)}</span>
-          <Input type="date" name="date" defaultValue={date} className="w-auto" aria-label="Pick a date" />
-          <button className={buttonClass("ghost")}>Go</button>
+          <Input type="date" name="date" defaultValue={date} className="min-w-0 flex-1" aria-label="Pick a date" />
+          <button className={buttonClass("ghost", "shrink-0 px-3")}>Go</button>
         </form>
-        <Link href={`/app/register?date=${addDays(date, 1)}`} className={buttonClass("ghost")} aria-label="Next day">→</Link>
+        <Link href={`/app/register?date=${addDays(date, 1)}`} className={buttonClass("ghost", "shrink-0 px-3")} aria-label="Next day">
+          →
+        </Link>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
@@ -84,7 +88,13 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
                     <li key={w.id} className="py-3">
                       <div className="flex items-center justify-between gap-3">
                         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                          <input type="checkbox" name={`p_${w.id}`} defaultChecked={e?.present ?? false} disabled={paid} className="h-7 w-7 shrink-0 accent-brand" />
+                          <input
+                            type="checkbox"
+                            name={`p_${w.id}`}
+                            defaultChecked={e?.present ?? false}
+                            disabled={paid}
+                            className="h-7 w-7 shrink-0 accent-brand"
+                          />
                           <span className="min-w-0">
                             <span className="block truncate font-bold">
                               {w.firstName} {w.lastName}
@@ -98,7 +108,8 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
                           <Badge tone="good">Paid</Badge>
                         ) : (
                           <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-                            <input type="checkbox" name={`h_${w.id}`} defaultChecked={e?.days === 0.5} className="h-5 w-5 accent-sun" /> Half day
+                            <input type="checkbox" name={`h_${w.id}`} defaultChecked={e?.days === 0.5} className="h-5 w-5 accent-sun" />{" "}
+                            Half day
                           </label>
                         )}
                       </div>
@@ -106,13 +117,23 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
                         <div className="mt-2 flex flex-wrap gap-2 pl-10">
                           {Object.entries(w.pieceRates).map(([code, p]) => (
                             <label key={code} className="flex items-center gap-1 text-xs font-semibold">
-                              <Input name={`u_${w.id}_${code}`} inputMode="decimal" defaultValue={e?.units?.[code] ?? ""} className="min-h-9 w-20 text-sm" />
+                              <Input
+                                name={`u_${w.id}_${code}`}
+                                inputMode="decimal"
+                                defaultValue={e?.units?.[code] ?? ""}
+                                className="min-h-9 w-20 text-sm"
+                              />
                               {p.label}
                             </label>
                           ))}
                           {w.overtimeHourly > 0 && (
                             <label className="flex items-center gap-1 text-xs font-semibold">
-                              <Input name={`o_${w.id}`} inputMode="decimal" defaultValue={e?.overtimeHours || ""} className="min-h-9 w-16 text-sm" />
+                              <Input
+                                name={`o_${w.id}`}
+                                inputMode="decimal"
+                                defaultValue={e?.overtimeHours || ""}
+                                className="min-h-9 w-16 text-sm"
+                              />
                               OT hours
                             </label>
                           )}

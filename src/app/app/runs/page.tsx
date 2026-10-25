@@ -29,7 +29,9 @@ export default async function RunsPage() {
         sub="Monthly payroll for staff, and pay-outs for casual workers."
         action={
           <div className="flex gap-2">
-            <ButtonLink href="/app/runs/new?kind=casual" variant="ghost">Pay casuals</ButtonLink>
+            <ButtonLink href="/app/runs/new?kind=casual" variant="ghost">
+              Pay casuals
+            </ButtonLink>
             <ButtonLink href="/app/runs/new">Run monthly payroll</ButtonLink>
           </div>
         }
@@ -43,7 +45,8 @@ export default async function RunsPage() {
               <Link href={`/app/runs/${run.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-mist">
                 <div>
                   <div className="font-bold">
-                    {run.reference} <span className="font-normal text-muted">· {run.kind === "monthly" ? "Monthly payroll" : "Casual workers"}</span>
+                    {run.reference}{" "}
+                    <span className="font-normal text-muted">· {run.kind === "monthly" ? "Monthly payroll" : "Casual workers"}</span>
                   </div>
                   <div className="text-sm text-muted">
                     Pay date {longDate(run.payDate)} · {count} worker{count === 1 ? "" : "s"}

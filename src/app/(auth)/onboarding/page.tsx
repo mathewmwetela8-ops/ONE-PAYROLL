@@ -12,7 +12,9 @@ export default async function OnboardingPage() {
   return (
     <>
       <h1 className="text-2xl font-extrabold">Set up your business</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">You can add the ZRA, NAPSA and NHIMA numbers later if you don&apos;t have them to hand.</p>
+      <p className="mb-5 mt-1 text-sm text-muted">
+        You can add the ZRA, NAPSA and NHIMA numbers later if you don&apos;t have them to hand.
+      </p>
       <ActionForm action={createBusiness} className="space-y-4">
         <Field label="Business name">
           <Input name="name" required />

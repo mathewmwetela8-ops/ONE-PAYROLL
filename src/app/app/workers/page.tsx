@@ -25,14 +25,20 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
         sub={`${list.length} ${show === "former" ? "former" : "active"} worker${list.length === 1 ? "" : "s"}`}
         action={
           <div className="flex gap-2">
-            <ButtonLink href="/app/workers/new?type=casual" variant="ghost">+ Casual</ButtonLink>
+            <ButtonLink href="/app/workers/new?type=casual" variant="ghost">
+              + Casual
+            </ButtonLink>
             <ButtonLink href="/app/workers/new">+ Add worker</ButtonLink>
           </div>
         }
       />
       <div className="mb-4 flex gap-2 text-sm font-bold">
-        <Link href="/app/workers" className={show !== "former" ? "text-forest underline" : "text-muted"}>Active</Link>
-        <Link href="/app/workers?show=former" className={show === "former" ? "text-forest underline" : "text-muted"}>Former</Link>
+        <Link href="/app/workers" className={show !== "former" ? "text-forest underline" : "text-muted"}>
+          Active
+        </Link>
+        <Link href="/app/workers?show=former" className={show === "former" ? "text-forest underline" : "text-muted"}>
+          Former
+        </Link>
       </div>
       {list.length === 0 ? (
         <Empty title={show === "former" ? "No former workers" : "No workers yet"}>
@@ -58,14 +64,16 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
                     {w.type === "casual" ? (
                       w.dailyRate ? (
                         <>
-                          <Money n={w.dailyRate} />/day
+                          <Money n={w.dailyRate} />
+                          /day
                         </>
                       ) : (
                         "Piece rate"
                       )
                     ) : (
                       <>
-                        <Money n={w.basicMonthly} />/month
+                        <Money n={w.basicMonthly} />
+                        /month
                       </>
                     )}
                   </div>

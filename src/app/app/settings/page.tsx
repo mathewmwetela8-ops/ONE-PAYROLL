@@ -95,7 +95,9 @@ export default async function SettingsPage() {
               <Field label="New PIN">
                 <Input name="pin" type="password" inputMode="numeric" pattern="\d{4,6}" required />
               </Field>
-              <SubmitButton variant="ghost" className="w-full">Change PIN</SubmitButton>
+              <SubmitButton variant="ghost" className="w-full">
+                Change PIN
+              </SubmitButton>
             </ActionForm>
           </Card>
           <Card title="Activity">

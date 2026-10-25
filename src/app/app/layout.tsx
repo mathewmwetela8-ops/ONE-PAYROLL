@@ -15,11 +15,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <TopNav />
           <div className="flex items-center gap-3 text-sm text-white/80">
-            <Link href="/app/settings" className="max-w-40 truncate font-semibold hover:text-white" title={`${business.name} · ${user.name}`}>
+            <Link
+              href="/app/settings"
+              className="hidden max-w-40 truncate font-semibold hover:text-white sm:block"
+              title={`${business.name} · ${user.name}`}
+            >
               {business.name}
             </Link>
+            <Link href="/app/settings" className="font-semibold hover:text-white sm:hidden">
+              Settings
+            </Link>
             <form action={logout}>
-              <button className="rounded-lg px-2 py-1 font-semibold hover:bg-white/10 hover:text-white">Log out</button>
+              <button className="whitespace-nowrap rounded-lg px-2 py-1 font-semibold hover:bg-white/10 hover:text-white">Log out</button>
             </form>
           </div>
         </div>

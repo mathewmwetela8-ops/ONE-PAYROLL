@@ -18,7 +18,12 @@ const signupSchema = z.object({
 
 export async function signup(_: ActionState, fd: FormData) {
   return safe(async () => {
-    const v = signupSchema.parse({ name: str(fd, "name"), email: str(fd, "email"), phone: str(fd, "phone"), password: str(fd, "password") });
+    const v = signupSchema.parse({
+      name: str(fd, "name"),
+      email: str(fd, "email"),
+      phone: str(fd, "phone"),
+      password: str(fd, "password"),
+    });
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, v.email));
     if (exists) return { error: "An account with this email already exists. Log in instead." };
     const [u] = await db

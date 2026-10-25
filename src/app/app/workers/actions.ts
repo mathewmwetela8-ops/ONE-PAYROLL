@@ -35,7 +35,7 @@ function readWorker(fd: FormData) {
 
   let payMethod = str(fd, "payMethod") as "airtel" | "mtn" | "zamtel" | "bank" | "cash";
   let msisdn: string | null = null;
-  if (payMethod === "mobile" as string) {
+  if (payMethod === ("mobile" as string)) {
     const raw = opt(fd, "msisdn") ?? phone;
     msisdn = raw ? normalizeMsisdn(raw) : null;
     const net = raw ? detectNetwork(raw) : null;
@@ -44,7 +44,8 @@ function readWorker(fd: FormData) {
   }
   if (payMethod === "bank" && !opt(fd, "accountNumber")) throw new Error("Enter the bank account number");
 
-  const payFrequency: "monthly" | "weekly" | "daily" = type === "casual" ? ((str(fd, "payFrequency") || "weekly") as "daily" | "weekly") : "monthly";
+  const payFrequency: "monthly" | "weekly" | "daily" =
+    type === "casual" ? ((str(fd, "payFrequency") || "weekly") as "daily" | "weekly") : "monthly";
   const pieceRates: PieceRates = {};
   for (let i = 0; i < 3; i++) {
     const label = str(fd, `pieceLabel${i}`);
@@ -99,7 +100,10 @@ export async function saveWorker(workerId: string | null, _: ActionState, fd: Fo
         .returning({ id: workers.id });
       if (!w) return { error: "Worker not found" };
     } else {
-      const [w] = await db.insert(workers).values({ ...values, businessId: business.id }).returning({ id: workers.id });
+      const [w] = await db
+        .insert(workers)
+        .values({ ...values, businessId: business.id })
+        .returning({ id: workers.id });
       id = w.id;
     }
     await db.insert(auditLog).values({
@@ -122,14 +126,23 @@ export async function setWorkerActive(workerId: string, active: boolean) {
     .update(workers)
     .set({ active, endDate: active ? null : new Date().toISOString().slice(0, 10) })
     .where(and(eq(workers.id, workerId), eq(workers.businessId, business.id)));
-  await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: active ? "reactivate" : "deactivate", entity: "worker", entityId: workerId });
+  await db.insert(auditLog).values({
+    businessId: business.id,
+    userId: user.id,
+    action: active ? "reactivate" : "deactivate",
+    entity: "worker",
+    entityId: workerId,
+  });
   revalidatePath(`/app/workers/${workerId}`);
 }
 
 export async function addRecurring(workerId: string, _: ActionState, fd: FormData) {
   return safe(async () => {
     const { business, user } = await requireWriter();
-    const [w] = await db.select({ id: workers.id }).from(workers).where(and(eq(workers.id, workerId), eq(workers.businessId, business.id)));
+    const [w] = await db
+      .select({ id: workers.id })
+      .from(workers)
+      .where(and(eq(workers.id, workerId), eq(workers.businessId, business.id)));
     if (!w) return { error: "Worker not found" };
     const kind = str(fd, "kind") as "earning" | "deduction";
     const label = str(fd, "label");
@@ -147,7 +160,14 @@ export async function addRecurring(workerId: string, _: ActionState, fd: FormDat
       taxable: kind === "earning" ? fd.get("taxable") === "on" : true,
       pensionable: kind === "earning" ? fd.get("taxable") === "on" : true,
     });
-    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "add_item", entity: "worker", entityId: workerId, detail: { kind, label, amount } });
+    await db.insert(auditLog).values({
+      businessId: business.id,
+      userId: user.id,
+      action: "add_item",
+      entity: "worker",
+      entityId: workerId,
+      detail: { kind, label, amount },
+    });
     revalidatePath(`/app/workers/${workerId}`);
     return { ok: `${label} added` };
   });
@@ -159,6 +179,8 @@ export async function stopRecurring(workerId: string, itemId: string) {
     .update(recurringItems)
     .set({ active: false })
     .where(and(eq(recurringItems.id, itemId), eq(recurringItems.businessId, business.id), eq(recurringItems.workerId, workerId)));
-  await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "stop_item", entity: "worker", entityId: workerId, detail: { itemId } });
+  await db
+    .insert(auditLog)
+    .values({ businessId: business.id, userId: user.id, action: "stop_item", entity: "worker", entityId: workerId, detail: { itemId } });
   revalidatePath(`/app/workers/${workerId}`);
 }

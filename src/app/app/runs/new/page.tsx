@@ -34,7 +34,9 @@ export default async function NewRunPage({ searchParams }: { searchParams: Promi
             <Field label="Pay date" hint="PAYE and NAPSA are worked out on everything paid to each worker this month.">
               <Input type="date" name="payDate" defaultValue={today} required />
             </Field>
-            <SubmitButton className="w-full" pendingText="Calculating…">Calculate pay</SubmitButton>
+            <SubmitButton className="w-full" pendingText="Calculating…">
+              Calculate pay
+            </SubmitButton>
           </ActionForm>
         </Card>
       </>
@@ -43,7 +45,10 @@ export default async function NewRunPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Run monthly payroll" sub="Pays permanent and contract staff. Joiners and leavers are paid for the days they worked." />
+      <PageHeader
+        title="Run monthly payroll"
+        sub="Pays permanent and contract staff. Joiners and leavers are paid for the days they worked."
+      />
       <Card className="max-w-lg">
         <ActionForm action={createRun} className="space-y-4">
           <input type="hidden" name="kind" value="monthly" />
@@ -53,7 +58,9 @@ export default async function NewRunPage({ searchParams }: { searchParams: Promi
           <Field label="Pay date">
             <Input type="date" name="payDate" defaultValue={`${month}-${String(payDay).padStart(2, "0")}`} required />
           </Field>
-          <SubmitButton className="w-full" pendingText="Calculating…">Calculate payroll</SubmitButton>
+          <SubmitButton className="w-full" pendingText="Calculating…">
+            Calculate payroll
+          </SubmitButton>
         </ActionForm>
       </Card>
     </>

@@ -14,17 +14,29 @@ export default async function Home() {
     <main className="flex min-h-screen flex-col bg-white">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5">
         <Logo className="h-9" />
-        {s ? <ButtonLink href="/app">Open OnePayroll</ButtonLink> : <ButtonLink href="/login" variant="ghost">Log in</ButtonLink>}
+        {s ? (
+          <ButtonLink href="/app">Open OnePayroll</ButtonLink>
+        ) : (
+          <ButtonLink href="/login" variant="ghost">
+            Log in
+          </ButtonLink>
+        )}
       </header>
       <section className="bg-brand">
         <div className="mx-auto max-w-5xl px-4 py-14 sm:py-20">
-          <p className="mb-3 inline-block rounded-full bg-sun px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-forest">Launching January 2027</p>
+          <p className="mb-3 inline-block rounded-full bg-sun px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-forest">
+            Launching January 2027
+          </p>
           <h1 className="max-w-2xl text-4xl font-extrabold leading-tight tracking-tight text-forest sm:text-5xl">
             Payroll for small businesses. Low cost. Powerful. Simple.
           </h1>
-          <p className="mt-4 max-w-xl text-lg text-forest/80">Run payroll straight from your phone, and pay your staff and casual workers in one tap.</p>
+          <p className="mt-4 max-w-xl text-lg text-forest/80">
+            Run payroll straight from your phone, and pay your staff and casual workers in one tap.
+          </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href={s ? "/app" : "/signup"} variant="dark" className="px-6">{s ? "Go to my payroll" : "Start for free"}</ButtonLink>
+            <ButtonLink href={s ? "/app" : "/signup"} variant="dark" className="px-6">
+              {s ? "Go to my payroll" : "Start for free"}
+            </ButtonLink>
           </div>
         </div>
       </section>
@@ -36,7 +48,9 @@ export default async function Home() {
           </div>
         ))}
       </section>
-      <footer className="mt-auto border-t border-line py-6 text-center text-xs text-muted">OnePayroll Solutions · Designed and hosted by One Digital · Made for Zambia</footer>
+      <footer className="mt-auto border-t border-line py-6 text-center text-xs text-muted">
+        OnePayroll Solutions · Designed and hosted by One Digital · Made for Zambia
+      </footer>
     </main>
   );
 }

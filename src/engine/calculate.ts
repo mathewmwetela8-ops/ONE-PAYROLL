@@ -90,8 +90,7 @@ export function calculatePay(input: PayInput, rules: RuleSet[] = ZM_RULES): PayR
   const gross = sum(input.earnings.map((e) => e.amount));
   const taxable = sum(input.earnings.filter((e) => e.taxable !== false).map((e) => e.amount));
   const pensionable = sum(input.earnings.filter((e) => e.pensionable !== false).map((e) => e.amount));
-  const nhimaBase =
-    input.nhimaOn === "basic" ? sum(input.earnings.filter((e) => e.code === "basic").map((e) => e.amount)) : gross;
+  const nhimaBase = input.nhimaOn === "basic" ? sum(input.earnings.filter((e) => e.code === "basic").map((e) => e.amount)) : gross;
 
   // PAYE: tax on the month so far, less what was already withheld.
   let paye = 0;

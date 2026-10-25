@@ -8,7 +8,17 @@ import type { Worker } from "@/db/schema";
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 const k = (n?: number | null) => (n ? (n / 100).toFixed(2).replace(/\.00$/, "") : "");
 
-export function WorkerForm({ action, worker, defaultType, returnTo }: { action: Action; worker?: Worker; defaultType?: Worker["type"]; returnTo?: string }) {
+export function WorkerForm({
+  action,
+  worker,
+  defaultType,
+  returnTo,
+}: {
+  action: Action;
+  worker?: Worker;
+  defaultType?: Worker["type"];
+  returnTo?: string;
+}) {
   const [type, setType] = useState<Worker["type"]>(worker?.type ?? defaultType ?? "permanent");
   const initialMethod = worker ? (["airtel", "mtn", "zamtel"].includes(worker.payMethod) ? "mobile" : worker.payMethod) : "mobile";
   const [method, setMethod] = useState(initialMethod);
@@ -22,7 +32,10 @@ export function WorkerForm({ action, worker, defaultType, returnTo }: { action: 
         <legend className="mb-2 font-bold">Who</legend>
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Worker type">
           {(["permanent", "contract", "casual"] as const).map((t) => (
-            <label key={t} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-bold capitalize ${type === t ? "border-brand bg-brand/15" : "border-line"}`}>
+            <label
+              key={t}
+              className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-bold capitalize ${type === t ? "border-brand bg-brand/15" : "border-line"}`}
+            >
               <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} className="sr-only" />
               {t}
             </label>
@@ -36,7 +49,13 @@ export function WorkerForm({ action, worker, defaultType, returnTo }: { action: 
             <Input name="lastName" defaultValue={worker?.lastName} required />
           </Field>
           <Field label="Phone">
-            <Input name="phone" type="tel" inputMode="tel" placeholder="097 123 4567" defaultValue={worker?.phone ? "0" + worker.phone.slice(3) : ""} />
+            <Input
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              placeholder="097 123 4567"
+              defaultValue={worker?.phone ? "0" + worker.phone.slice(3) : ""}
+            />
           </Field>
           <Field label="NRC" hint="Like 123456/10/1">
             <Input name="nrc" placeholder="123456/10/1" defaultValue={worker?.nrc ?? ""} />
@@ -79,12 +98,25 @@ export function WorkerForm({ action, worker, defaultType, returnTo }: { action: 
               <Input name="overtimeHourly" inputMode="decimal" defaultValue={k(worker?.overtimeHourly)} />
             </Field>
             <div className="sm:col-span-3">
-              <p className="mb-2 text-sm font-semibold">Piece rates <span className="font-normal text-muted">(optional: pay per crate, bag, task…)</span></p>
+              <p className="mb-2 text-sm font-semibold">
+                Piece rates <span className="font-normal text-muted">(optional: pay per crate, bag, task…)</span>
+              </p>
               <div className="space-y-2">
                 {[0, 1, 2].map((i) => (
                   <div key={i} className="grid grid-cols-2 gap-2">
-                    <Input name={`pieceLabel${i}`} placeholder={i === 0 ? "crates" : "unit"} defaultValue={pieces[i]?.label ?? ""} aria-label={`Piece unit ${i + 1}`} />
-                    <Input name={`pieceRate${i}`} inputMode="decimal" placeholder="K per unit" defaultValue={k(pieces[i]?.rate)} aria-label={`Rate per unit ${i + 1}`} />
+                    <Input
+                      name={`pieceLabel${i}`}
+                      placeholder={i === 0 ? "crates" : "unit"}
+                      defaultValue={pieces[i]?.label ?? ""}
+                      aria-label={`Piece unit ${i + 1}`}
+                    />
+                    <Input
+                      name={`pieceRate${i}`}
+                      inputMode="decimal"
+                      placeholder="K per unit"
+                      defaultValue={k(pieces[i]?.rate)}
+                      aria-label={`Rate per unit ${i + 1}`}
+                    />
                   </div>
                 ))}
               </div>
@@ -110,14 +142,20 @@ export function WorkerForm({ action, worker, defaultType, returnTo }: { action: 
             ["bank", "Bank"],
             ["cash", "Cash"],
           ].map(([v, l]) => (
-            <label key={v} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-bold ${method === v ? "border-brand bg-brand/15" : "border-line"}`}>
+            <label
+              key={v}
+              className={`cursor-pointer rounded-xl border px-3 py-2.5 text-center text-sm font-bold ${method === v ? "border-brand bg-brand/15" : "border-line"}`}
+            >
               <input type="radio" name="payMethod" value={v} checked={method === v} onChange={() => setMethod(v)} className="sr-only" />
               {l}
             </label>
           ))}
         </div>
         {method === "mobile" && (
-          <Field label="Mobile money number" hint="Airtel, MTN or Zamtel. We pick the network from the number. Leave empty to use their phone.">
+          <Field
+            label="Mobile money number"
+            hint="Airtel, MTN or Zamtel. We pick the network from the number. Leave empty to use their phone."
+          >
             <Input name="msisdn" type="tel" inputMode="tel" defaultValue={worker?.msisdn ? "0" + worker.msisdn.slice(3) : ""} />
           </Field>
         )}

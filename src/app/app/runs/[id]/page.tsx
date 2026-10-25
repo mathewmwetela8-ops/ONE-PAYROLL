@@ -14,7 +14,10 @@ import { addAdjustment, approve, deleteDraft, markPaid, recalculate, removeAdjus
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { business } = await requireBusiness();
-  const [run] = await db.select().from(payRuns).where(and(eq(payRuns.id, id), eq(payRuns.businessId, business.id)));
+  const [run] = await db
+    .select()
+    .from(payRuns)
+    .where(and(eq(payRuns.id, id), eq(payRuns.businessId, business.id)));
   if (!run) notFound();
 
   const rows = await db
@@ -28,10 +31,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     .from(runAdjustments)
     .innerJoin(workers, eq(workers.id, runAdjustments.workerId))
     .where(and(eq(runAdjustments.runId, id), eq(runAdjustments.businessId, business.id)));
-  const allWorkers =
-    run.status === "draft"
-      ? await db.select().from(workers).where(and(eq(workers.businessId, business.id), eq(workers.active, true))).orderBy(asc(workers.firstName))
-      : [];
+  // One-off pay can only go to someone this run already pays.
+  const runWorkers = rows.map((r) => r.worker);
 
   const t = (f: (r: (typeof rows)[number]["slip"]["result"]) => number) => sum(rows.map((r) => f(r.slip.result)));
   const totals = {
@@ -50,7 +51,24 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
     byMethod.set(r.slip.payMethod, { count: m.count + 1, total: m.total + r.slip.net });
   }
   const base = await baseUrl();
-  const period = run.kind === "monthly" ? monthName(run.periodStart.slice(0, 7)) : `${longDate(run.periodStart)} to ${longDate(run.periodEnd)}`;
+  const period =
+    run.kind === "monthly" ? monthName(run.periodStart.slice(0, 7)) : `${longDate(run.periodStart)} to ${longDate(run.periodEnd)}`;
+  const slips = rows.map(({ slip, worker }) => ({
+    slip,
+    worker,
+    links: shareLinks({
+      msisdn: worker.msisdn ?? worker.phone,
+      email: worker.email,
+      subject: `Your payslip from ${business.name}`,
+      message: payslipMessage({
+        firstName: worker.firstName,
+        business: business.name,
+        period,
+        net: slip.net,
+        url: `${base}/p/${slip.shareToken}`,
+      }),
+    }),
+  }));
 
   return (
     <>
@@ -77,10 +95,23 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Take-home pay" value={<Money n={totals.net} />} sub={`${rows.length} worker${rows.length === 1 ? "" : "s"}`} tone="sun" />
+        <Stat
+          label="Take-home pay"
+          value={<Money n={totals.net} />}
+          sub={`${rows.length} worker${rows.length === 1 ? "" : "s"}`}
+          tone="sun"
+        />
         <Stat label="Gross pay" value={<Money n={totals.gross} />} />
         <Stat label="PAYE" value={<Money n={totals.paye} />} sub="To ZRA by the 10th" />
-        <Stat label="Total cost to you" value={<Money n={totals.cost} />} sub={<>NAPSA <Money n={totals.napsa} /> · NHIMA <Money n={totals.nhima} /> · SDL <Money n={totals.sdl} /></>} />
+        <Stat
+          label="Total cost to you"
+          value={<Money n={totals.cost} />}
+          sub={
+            <>
+              NAPSA <Money n={totals.napsa} /> · NHIMA <Money n={totals.nhima} /> · SDL <Money n={totals.sdl} />
+            </>
+          }
+        />
       </div>
 
       {warnings.length > 0 && (
@@ -101,11 +132,38 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
               {run.kind === "casual" ? "No unpaid days on the register for these dates." : "Add permanent or contract staff first."}
             </Empty>
           ) : (
-            <div className="-mx-4 overflow-x-auto sm:mx-0">
-              <table className="w-full min-w-[640px] text-sm">
+            <>
+              <ul className="divide-y divide-line sm:hidden">
+                {slips.map(({ slip, worker, links }) => {
+                  const r = slip.result;
+                  return (
+                    <li key={slip.id} className="py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <Link href={`/p/${slip.shareToken}`} className="min-w-0 font-bold hover:underline">
+                          {worker.firstName} {worker.lastName}
+                          <span className="block truncate text-xs font-normal text-muted">{r.earnings.map((e) => e.label).join(", ")}</span>
+                        </Link>
+                        <Money n={r.net} className="font-extrabold" />
+                      </div>
+                      <div className="mt-1 text-xs text-muted">
+                        Gross <Money n={r.gross} /> · PAYE <Money n={r.paye} /> · NAPSA <Money n={r.napsaEmployee} /> · NHIMA{" "}
+                        <Money n={r.nhimaEmployee} />
+                        {r.otherDeductions > 0 && (
+                          <>
+                            {" "}
+                            · Other <Money n={r.otherDeductions} />
+                          </>
+                        )}
+                      </div>
+                      {run.status !== "draft" && <SendLinks links={links} className="mt-2" />}
+                    </li>
+                  );
+                })}
+              </ul>
+              <table className="hidden w-full text-sm sm:table">
                 <thead>
                   <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-2 sm:px-2">Worker</th>
+                    <th className="px-2 py-2">Worker</th>
                     <th className="px-2 py-2 text-right">Gross</th>
                     <th className="px-2 py-2 text-right">PAYE</th>
                     <th className="px-2 py-2 text-right">NAPSA</th>
@@ -116,38 +174,39 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map(({ slip, worker }) => {
+                  {slips.map(({ slip, worker, links }) => {
                     const r = slip.result;
-                    const url = `${base}/p/${slip.shareToken}`;
-                    const links = shareLinks({
-                      msisdn: worker.msisdn ?? worker.phone,
-                      email: worker.email,
-                      subject: `Your payslip from ${business.name}`,
-                      message: payslipMessage({ firstName: worker.firstName, business: business.name, period, net: r.net, url }),
-                    });
                     return (
                       <tr key={slip.id} className="border-b border-line/60 align-top">
-                        <td className="px-4 py-2.5 sm:px-2">
+                        <td className="px-2 py-2.5">
                           <Link href={`/p/${slip.shareToken}`} className="font-bold hover:underline">
                             {worker.firstName} {worker.lastName}
                           </Link>
                           <div className="text-xs text-muted">{r.earnings.map((e) => e.label).join(", ")}</div>
                         </td>
-                        <td className="px-2 py-2.5 text-right"><Money n={r.gross} /></td>
-                        <td className="px-2 py-2.5 text-right"><Money n={r.paye} /></td>
-                        <td className="px-2 py-2.5 text-right"><Money n={r.napsaEmployee} /></td>
-                        <td className="px-2 py-2.5 text-right"><Money n={r.nhimaEmployee} /></td>
-                        <td className="px-2 py-2.5 text-right"><Money n={r.otherDeductions} /></td>
-                        <td className="px-2 py-2.5 text-right font-bold"><Money n={r.net} /></td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Money n={r.gross} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Money n={r.paye} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Money n={r.napsaEmployee} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Money n={r.nhimaEmployee} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right">
+                          <Money n={r.otherDeductions} />
+                        </td>
+                        <td className="px-2 py-2.5 text-right font-bold">
+                          <Money n={r.net} />
+                        </td>
                         <td className="px-2 py-2.5">
                           {run.status === "draft" ? (
                             <span className="text-xs text-muted">After approval</span>
                           ) : (
-                            <div className="flex gap-1.5 text-xs font-bold">
-                              {links.whatsapp && <a href={links.whatsapp} target="_blank" rel="noreferrer" className="rounded-lg bg-brand/15 px-2 py-1 text-brand-dark">WhatsApp</a>}
-                              {links.sms && <a href={links.sms} className="rounded-lg bg-mist px-2 py-1">SMS</a>}
-                              {links.email && <a href={links.email} className="rounded-lg bg-mist px-2 py-1">Email</a>}
-                            </div>
+                            <SendLinks links={links} />
                           )}
                         </td>
                       </tr>
@@ -155,7 +214,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   })}
                 </tbody>
               </table>
-            </div>
+            </>
           )}
         </Card>
 
@@ -168,57 +227,63 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                   <Field label="Approval PIN">
                     <Input name="pin" type="password" inputMode="numeric" autoComplete="off" required />
                   </Field>
-                  <SubmitButton className="w-full" variant="dark" pendingText="Approving…">Approve payroll</SubmitButton>
+                  <SubmitButton className="w-full" variant="dark" pendingText="Approving…">
+                    Approve payroll
+                  </SubmitButton>
                 </ActionForm>
               </Card>
-              <Card title="Add overtime, bonus or advance">
-                <ActionForm action={addAdjustment.bind(null, run.id)} className="space-y-3">
-                  <Field label="Worker">
-                    <Select name="workerId" required>
-                      {allWorkers.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.firstName} {w.lastName}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Field label="Type">
-                      <Select name="kind">
-                        <option value="earning">Extra pay</option>
-                        <option value="deduction">Deduction</option>
+              {runWorkers.length > 0 && (
+                <Card title="Add overtime, bonus or advance">
+                  <ActionForm action={addAdjustment.bind(null, run.id)} className="space-y-3">
+                    <Field label="Worker">
+                      <Select name="workerId" required>
+                        {runWorkers.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.firstName} {w.lastName}
+                          </option>
+                        ))}
                       </Select>
                     </Field>
-                    <Field label="Amount (K)">
-                      <Input name="amount" inputMode="decimal" required />
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label="Type">
+                        <Select name="kind">
+                          <option value="earning">Extra pay</option>
+                          <option value="deduction">Deduction</option>
+                        </Select>
+                      </Field>
+                      <Field label="Amount (K)">
+                        <Input name="amount" inputMode="decimal" required />
+                      </Field>
+                    </div>
+                    <Field label="What for">
+                      <Input name="label" placeholder="Overtime, Bonus, Salary advance…" required />
                     </Field>
-                  </div>
-                  <Field label="What for">
-                    <Input name="label" placeholder="Overtime, Bonus, Salary advance…" required />
-                  </Field>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="taxable" defaultChecked className="h-5 w-5 accent-brand" /> Extra pay is taxable
-                  </label>
-                  <SubmitButton variant="ghost" className="w-full">Add and recalculate</SubmitButton>
-                </ActionForm>
-                {adjustments.length > 0 && (
-                  <ul className="mt-4 divide-y divide-line border-t border-line text-sm">
-                    {adjustments.map(({ adj, worker }) => (
-                      <li key={adj.id} className="flex items-center justify-between gap-2 py-2">
-                        <span>
-                          {worker.firstName}: {adj.label}
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <Money n={adj.kind === "earning" ? adj.amount : -adj.amount} className="font-semibold" />
-                          <form action={removeAdjustment.bind(null, run.id, adj.id)}>
-                            <button className="text-xs font-bold text-danger">Remove</button>
-                          </form>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="taxable" defaultChecked className="h-5 w-5 accent-brand" /> Extra pay is taxable
+                    </label>
+                    <SubmitButton variant="ghost" className="w-full">
+                      Add and recalculate
+                    </SubmitButton>
+                  </ActionForm>
+                  {adjustments.length > 0 && (
+                    <ul className="mt-4 divide-y divide-line border-t border-line text-sm">
+                      {adjustments.map(({ adj, worker }) => (
+                        <li key={adj.id} className="flex items-center justify-between gap-2 py-2">
+                          <span>
+                            {worker.firstName}: {adj.label}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <Money n={adj.kind === "earning" ? adj.amount : -adj.amount} className="font-semibold" />
+                            <form action={removeAdjustment.bind(null, run.id, adj.id)}>
+                              <button className="text-xs font-bold text-danger">Remove</button>
+                            </form>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              )}
             </>
           ) : (
             <Card title="Pay your workers">
@@ -246,7 +311,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
                 ))}
               </ul>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a href={`/app/runs/${run.id}/files/register`} className={buttonClass("ghost", "min-h-9 px-3 text-xs")}>Payroll register (Excel)</a>
+                <a href={`/app/runs/${run.id}/files/register`} className={buttonClass("ghost", "min-h-9 px-3 text-xs")}>
+                  Payroll register (Excel)
+                </a>
               </div>
               {run.status === "approved" ? (
                 <form action={markPaid.bind(null, run.id)} className="mt-4">
@@ -260,5 +327,27 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
     </>
+  );
+}
+
+function SendLinks({ links, className }: { links: ReturnType<typeof shareLinks>; className?: string }) {
+  return (
+    <div className={`flex gap-1.5 text-xs font-bold ${className ?? ""}`}>
+      {links.whatsapp && (
+        <a href={links.whatsapp} target="_blank" rel="noreferrer" className="rounded-lg bg-brand/15 px-2.5 py-1.5 text-brand-dark">
+          WhatsApp
+        </a>
+      )}
+      {links.sms && (
+        <a href={links.sms} className="rounded-lg bg-mist px-2.5 py-1.5">
+          SMS
+        </a>
+      )}
+      {links.email && (
+        <a href={links.email} className="rounded-lg bg-mist px-2.5 py-1.5">
+          Email
+        </a>
+      )}
+    </div>
   );
 }

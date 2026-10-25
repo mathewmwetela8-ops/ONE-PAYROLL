@@ -18,7 +18,16 @@ function active(path: string, href: string) {
 
 function Icon({ d }: { d: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <path d={d} />
     </svg>
   );
@@ -32,7 +41,10 @@ export function TopNav() {
         <Link
           key={i.href}
           href={i.href}
-          className={cx("rounded-lg px-3 py-2 text-sm font-bold", active(path, i.href) ? "bg-white/15 text-white" : "text-white/75 hover:text-white")}
+          className={cx(
+            "rounded-lg px-3 py-2 text-sm font-bold",
+            active(path, i.href) ? "bg-white/15 text-white" : "text-white/75 hover:text-white",
+          )}
         >
           {i.label}
         </Link>
@@ -49,7 +61,10 @@ export function BottomNav() {
         <Link
           key={i.href}
           href={i.href}
-          className={cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold", active(path, i.href) ? "text-brand-dark" : "text-muted")}
+          className={cx(
+            "flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold",
+            active(path, i.href) ? "text-brand-dark" : "text-muted",
+          )}
         >
           <Icon d={i.icon} />
           {i.label}

@@ -36,7 +36,8 @@ export default async function PayslipPage({ params }: { params: Promise<{ token:
   if (!row) notFound();
   const { slip, worker, run, business } = row;
   const r = slip.result;
-  const period = run.kind === "monthly" ? monthName(run.periodStart.slice(0, 7)) : `${longDate(run.periodStart)} to ${longDate(run.periodEnd)}`;
+  const period =
+    run.kind === "monthly" ? monthName(run.periodStart.slice(0, 7)) : `${longDate(run.periodStart)} to ${longDate(run.periodEnd)}`;
 
   return (
     <main className="min-h-screen bg-mist px-4 py-6 print:bg-white print:p-0">

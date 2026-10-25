@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OnePayroll
 
-## Getting Started
+Low-cost, powerful, simple payroll for Zambian small businesses. Designed and hosted by One Digital.
 
-First, run the development server:
+## What it does
+
+- **Businesses sign up** and each business's data is kept separate.
+- **Workers**: permanent, contract and casual. Pay by mobile money (Airtel Money, MTN MoMo, Zamtel Money; the network is picked from the number), bank or cash.
+- **Daily register** for casual workers: tick who worked, half days, piece-rate units (crates, bags, tasks), overtime. Quick-add a casual with name, phone and NRC.
+- **Pay runs**:
+  - Monthly payroll for staff, with joiners and leavers pro-rated.
+  - Casual pay-outs for any range of days. A register day is never paid twice.
+  - Recurring allowances, loans that stop when repaid, and one-off overtime, bonus or advance.
+  - Approval with a PIN, after which the run is locked.
+- **Statutory**: PAYE bands, NAPSA with its monthly ceiling, NHIMA, Skills Development Levy and Workers' Compensation.
+  - Casual and weekly pay is taxed on month-to-date earnings, so several small payments come to the same PAYE and NAPSA as one monthly payment.
+- **Payslips**: a private link per worker, opened on a phone or saved as PDF, and sent by WhatsApp, SMS or email.
+- **Payouts**: bulk payment files per mobile money network and for the bank, plus a payroll register for Excel.
+- **Returns**: what is due by the 10th, and the PAYE, NAPSA and NHIMA schedules.
+- **Audit log** of every change.
+
+## Where the rules live
+
+`src/engine` is a pure TypeScript module with no database or framework code.
+
+- Money is held in whole ngwee.
+- Statutory rates are dated data in `src/engine/rules.ts`. A budget change is a new entry there, not new code.
+- The 2026 rates are pending sign-off by a Zambian payroll accountant.
+
+## Running it
+
+Needs Node 20.9+ and PostgreSQL.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local      # set DATABASE_URL
+npm run db:migrate
+npm run dev                     # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Tests (the database tests need `TEST_DATABASE_URL`; that database is wiped on every run):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+After changing `src/db/schema.ts`, run `npm run db:generate` to create a migration.
 
-## Learn More
+## Not yet connected
 
-To learn more about Next.js, take a look at the following resources:
+These are waiting on outside partners:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Live mobile money payouts**: waiting on an aggregator. Bulk files work today.
+- **Automatic WhatsApp and SMS sending**: waiting on a messaging provider. Tap-to-send links work today.
+- **Portal upload formats** for ZRA, NAPSA and NHIMA.
+- **Subscription billing.**

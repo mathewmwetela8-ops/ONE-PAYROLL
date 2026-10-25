@@ -31,7 +31,10 @@ beforeAll(async () => {
 afterAll(async () => pool.end());
 
 async function run(kind: "monthly" | "casual", periodStart: string, periodEnd: string, payDate: string, businessId = bizId) {
-  const [r] = await db.insert(payRuns).values({ businessId, kind, periodStart, periodEnd, payDate, reference: `${kind}-${payDate}` }).returning();
+  const [r] = await db
+    .insert(payRuns)
+    .values({ businessId, kind, periodStart, periodEnd, payDate, reference: `${kind}-${payDate}` })
+    .returning();
   return r;
 }
 
@@ -39,13 +42,33 @@ describe("monthly payroll", () => {
   it("pays staff, pro-rates joiners, applies allowances and loans", async () => {
     const [full] = await db
       .insert(workers)
-      .values({ businessId: bizId, type: "permanent", firstName: "Ruth", lastName: "Zulu", basicMonthly: K("10000"), startDate: "2025-03-01", payMethod: "bank", accountNumber: "001" })
+      .values({
+        businessId: bizId,
+        type: "permanent",
+        firstName: "Ruth",
+        lastName: "Zulu",
+        basicMonthly: K("10000"),
+        startDate: "2025-03-01",
+        payMethod: "bank",
+        accountNumber: "001",
+      })
       .returning();
     const [joiner] = await db
       .insert(workers)
-      .values({ businessId: bizId, type: "contract", firstName: "Peter", lastName: "Mwale", basicMonthly: K("9000"), startDate: "2026-11-16", payMethod: "mtn", msisdn: "260961234567" })
+      .values({
+        businessId: bizId,
+        type: "contract",
+        firstName: "Peter",
+        lastName: "Mwale",
+        basicMonthly: K("9000"),
+        startDate: "2026-11-16",
+        payMethod: "mtn",
+        msisdn: "260961234567",
+      })
       .returning();
-    await db.insert(workers).values({ businessId: otherBizId, type: "permanent", firstName: "Not", lastName: "Mine", basicMonthly: K("5000") });
+    await db
+      .insert(workers)
+      .values({ businessId: otherBizId, type: "permanent", firstName: "Not", lastName: "Mine", basicMonthly: K("5000") });
     await db.insert(recurringItems).values([
       { businessId: bizId, workerId: full.id, kind: "earning", label: "Transport", amount: K("500"), taxable: false, pensionable: false },
       { businessId: bizId, workerId: full.id, kind: "deduction", label: "Loan", amount: K("1000"), balance: K("1500") },
@@ -71,7 +94,10 @@ describe("monthly payroll", () => {
     // December takes only what is left of the loan, then it stops.
     const dec = await run("monthly", "2026-12-01", "2026-12-31", "2026-12-24");
     await approveRun(db, bizId, dec.id, userId);
-    const [decRuth] = await db.select().from(payslips).where(and(eq(payslips.runId, dec.id), eq(payslips.workerId, full.id)));
+    const [decRuth] = await db
+      .select()
+      .from(payslips)
+      .where(and(eq(payslips.runId, dec.id), eq(payslips.workerId, full.id)));
     expect(decRuth.result.otherDeductions).toBe(K("500"));
     const [loanAfter] = await db.select().from(recurringItems).where(eq(recurringItems.label, "Loan"));
     expect(loanAfter.balance).toBe(0);
@@ -108,7 +134,10 @@ describe("casual workers", () => {
     // Two weeks of five days at K500 = K2,500 a week.
     const days = ["02", "03", "04", "05", "06", "09", "10", "11", "12", "13"];
     await db.insert(registerEntries).values(days.map((d) => ({ businessId: bizId, workerId: c.id, date: `2026-11-${d}`, present: true })));
-    await db.update(registerEntries).set({ units: { crates: 50 } }).where(eq(registerEntries.date, "2026-11-02"));
+    await db
+      .update(registerEntries)
+      .set({ units: { crates: 50 } })
+      .where(eq(registerEntries.date, "2026-11-02"));
 
     const w1 = await run("casual", "2026-11-02", "2026-11-08", "2026-11-06");
     await approveRun(db, bizId, w1.id, userId);
@@ -122,7 +151,9 @@ describe("casual workers", () => {
     await db.delete(payRuns).where(eq(payRuns.id, again.id));
 
     const w2 = await run("casual", "2026-11-09", "2026-11-15", "2026-11-13");
-    await db.insert(runAdjustments).values({ businessId: bizId, runId: w2.id, workerId: c.id, kind: "earning", label: "Bonus", amount: K("3000") });
+    await db
+      .insert(runAdjustments)
+      .values({ businessId: bizId, runId: w2.id, workerId: c.id, kind: "earning", label: "Bonus", amount: K("3000") });
     await approveRun(db, bizId, w2.id, userId);
     const [s2] = await db.select().from(payslips).where(eq(payslips.runId, w2.id));
     // Month to date: K2,600 + K2,500 + K3,000 = K8,100, tax K700, nothing withheld yet.
@@ -134,10 +165,15 @@ describe("casual workers", () => {
   });
 
   it("refuses to approve when net pay is below zero", async () => {
-    const [c] = await db.insert(workers).values({ businessId: bizId, type: "casual", firstName: "Low", lastName: "Pay", dailyRate: K("100") }).returning();
+    const [c] = await db
+      .insert(workers)
+      .values({ businessId: bizId, type: "casual", firstName: "Low", lastName: "Pay", dailyRate: K("100") })
+      .returning();
     await db.insert(registerEntries).values({ businessId: bizId, workerId: c.id, date: "2026-11-20", present: true });
     const r = await run("casual", "2026-11-20", "2026-11-20", "2026-11-20");
-    await db.insert(runAdjustments).values({ businessId: bizId, runId: r.id, workerId: c.id, kind: "deduction", label: "Advance", amount: K("500") });
+    await db
+      .insert(runAdjustments)
+      .values({ businessId: bizId, runId: r.id, workerId: c.id, kind: "deduction", label: "Advance", amount: K("500") });
     await expect(approveRun(db, bizId, r.id, userId)).rejects.toThrow(/below zero/);
     const [still] = await db.select().from(payRuns).where(eq(payRuns.id, r.id));
     expect(still.status).toBe("draft");

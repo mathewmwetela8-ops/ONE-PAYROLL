@@ -80,7 +80,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
         ))}
       </div>
       <p className="mt-4 text-xs text-muted">
-        Schedules are spreadsheets to copy into the ZRA, NAPSA and NHIMA portals. Exact upload formats will be matched to each portal before launch.
+        Schedules are spreadsheets to copy into the ZRA, NAPSA and NHIMA portals. Exact upload formats will be matched to each portal before
+        launch.
       </p>
       {s.workers === 0 && (
         <div className="mt-4">

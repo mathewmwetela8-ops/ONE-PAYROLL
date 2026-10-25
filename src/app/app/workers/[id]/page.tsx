@@ -14,7 +14,10 @@ import { WorkerForm } from "../worker-form";
 export default async function WorkerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { business } = await requireBusiness();
-  const [w] = await db.select().from(workers).where(and(eq(workers.id, id), eq(workers.businessId, business.id)));
+  const [w] = await db
+    .select()
+    .from(workers)
+    .where(and(eq(workers.id, id), eq(workers.businessId, business.id)));
   if (!w) notFound();
 
   const items = await db
@@ -22,7 +25,14 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
     .from(recurringItems)
     .where(and(eq(recurringItems.workerId, id), eq(recurringItems.businessId, business.id), eq(recurringItems.active, true)));
   const slips = await db
-    .select({ id: payslips.id, net: payslips.net, gross: payslips.gross, token: payslips.shareToken, payDate: payRuns.payDate, reference: payRuns.reference })
+    .select({
+      id: payslips.id,
+      net: payslips.net,
+      gross: payslips.gross,
+      token: payslips.shareToken,
+      payDate: payRuns.payDate,
+      reference: payRuns.reference,
+    })
     .from(payslips)
     .innerJoin(payRuns, eq(payRuns.id, payslips.runId))
     .where(and(eq(payslips.workerId, id), eq(payslips.businessId, business.id)))
@@ -31,7 +41,10 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
 
   let tenure: ReturnType<typeof casualTenureAlert> | null = null;
   if (w.type === "casual") {
-    const [first] = await db.select({ d: min(registerEntries.date) }).from(registerEntries).where(eq(registerEntries.workerId, id));
+    const [first] = await db
+      .select({ d: min(registerEntries.date) })
+      .from(registerEntries)
+      .where(eq(registerEntries.workerId, id));
     const start = first?.d ?? w.startDate;
     if (start) tenure = casualTenureAlert(start, todayZM(), rulesFor(todayZM()).casualReviewAfterDays);
   }
@@ -56,8 +69,11 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
 
       {tenure && tenure.level !== "ok" && (
         <div className="mb-4 rounded-2xl border border-sun bg-sun/20 p-4 text-sm">
-          <strong>{w.firstName} has worked as a casual for {tenure.days} days.</strong> Casual work is meant to be temporary. Review whether they should
-          move to a contract. (The review point is set at {rulesFor(todayZM()).casualReviewAfterDays} days; confirm with your accountant.)
+          <strong>
+            {w.firstName} has worked as a casual for {tenure.days} days.
+          </strong>{" "}
+          Casual work is meant to be temporary. Review whether they should move to a contract. (The review point is set at{" "}
+          {rulesFor(todayZM()).casualReviewAfterDays} days; confirm with your accountant.)
         </div>
       )}
 
@@ -90,7 +106,9 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
                       <div className="flex items-center gap-2">
                         <Money n={i.kind === "earning" ? i.amount : -i.amount} className="font-bold" />
                         <form action={stopRecurring.bind(null, w.id, i.id)}>
-                          <button className="text-xs font-bold text-danger" aria-label={`Stop ${i.label}`}>Stop</button>
+                          <button className="text-xs font-bold text-danger" aria-label={`Stop ${i.label}`}>
+                            Stop
+                          </button>
                         </form>
                       </div>
                     </li>
@@ -118,7 +136,9 @@ export default async function WorkerPage({ params }: { params: Promise<{ id: str
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name="taxable" defaultChecked className="h-5 w-5 accent-brand" /> Allowance is taxable
                 </label>
-                <SubmitButton variant="ghost" className="w-full">Add</SubmitButton>
+                <SubmitButton variant="ghost" className="w-full">
+                  Add
+                </SubmitButton>
               </ActionForm>
             </Card>
           )}

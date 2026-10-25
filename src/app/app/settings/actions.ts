@@ -37,7 +37,9 @@ export async function saveBusiness(_: ActionState, fd: FormData) {
         fundingAccount: opt(fd, "fundingAccount"),
       })
       .where(eq(businesses.id, business.id));
-    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "update", entity: "business", entityId: business.id });
+    await db
+      .insert(auditLog)
+      .values({ businessId: business.id, userId: user.id, action: "update", entity: "business", entityId: business.id });
     revalidatePath("/app", "layout");
     return { ok: "Settings saved" };
   });
@@ -53,7 +55,9 @@ export async function changePin(_: ActionState, fd: FormData) {
       .update(memberships)
       .set({ approvalPinHash: await hashSecret(pin) })
       .where(and(eq(memberships.userId, user.id), eq(memberships.businessId, business.id)));
-    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "change_pin", entity: "membership", entityId: user.id });
+    await db
+      .insert(auditLog)
+      .values({ businessId: business.id, userId: user.id, action: "change_pin", entity: "membership", entityId: user.id });
     return { ok: "PIN changed" };
   });
 }

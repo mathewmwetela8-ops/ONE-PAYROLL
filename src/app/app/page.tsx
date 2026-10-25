@@ -32,16 +32,23 @@ export default async function Dashboard() {
     .where(and(eq(registerEntries.businessId, business.id), eq(registerEntries.date, today)));
   const runs = await db.select().from(payRuns).where(eq(payRuns.businessId, business.id)).orderBy(desc(payRuns.payDate)).limit(5);
 
-  const dueMonth = Number(today.slice(8)) <= 10 ? (() => {
-    const [y, m] = month.split("-").map(Number);
-    return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-  })() : month;
+  const dueMonth =
+    Number(today.slice(8)) <= 10
+      ? (() => {
+          const [y, m] = month.split("-").map(Number);
+          return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+        })()
+      : month;
   const due = await monthSummary(business.id, dueMonth);
   const payDay = `${month}-${String(Math.min(business.payDay, Number(monthEnd(month).slice(8)))).padStart(2, "0")}`;
   const totalWorkers = staff.n + contract.n + casuals.n;
 
   const setup = [
-    { done: !!(business.tpin && business.napsaEmployerNo && business.nhimaEmployerNo), label: "Add your TPIN, NAPSA and NHIMA numbers", href: "/app/settings" },
+    {
+      done: !!(business.tpin && business.napsaEmployerNo && business.nhimaEmployerNo),
+      label: "Add your TPIN, NAPSA and NHIMA numbers",
+      href: "/app/settings",
+    },
     { done: totalWorkers > 0, label: "Add your workers", href: "/app/workers/new" },
     { done: runs.length > 0, label: "Run your first payroll", href: "/app/runs/new" },
   ];
@@ -54,9 +61,15 @@ export default async function Dashboard() {
       </div>
 
       <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-        <ButtonLink href="/app/runs/new" className="h-auto flex-col py-4 text-center">Run payroll</ButtonLink>
-        <ButtonLink href="/app/register" variant="dark" className="h-auto flex-col py-4 text-center">Today&apos;s register</ButtonLink>
-        <ButtonLink href="/app/workers/new" variant="ghost" className="h-auto flex-col py-4 text-center">Add worker</ButtonLink>
+        <ButtonLink href="/app/runs/new" className="h-auto flex-col py-4 text-center">
+          Run payroll
+        </ButtonLink>
+        <ButtonLink href="/app/register" variant="dark" className="h-auto flex-col py-4 text-center">
+          Today&apos;s register
+        </ButtonLink>
+        <ButtonLink href="/app/workers/new" variant="ghost" className="h-auto flex-col py-4 text-center">
+          Add worker
+        </ButtonLink>
       </div>
 
       {setup.some((s) => !s.done) && (
@@ -64,10 +77,18 @@ export default async function Dashboard() {
           <ol className="space-y-2 text-sm">
             {setup.map((s, i) => (
               <li key={s.label} className="flex items-center gap-3">
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${s.done ? "bg-brand text-forest" : "bg-mist text-muted"}`}>
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${s.done ? "bg-brand text-forest" : "bg-mist text-muted"}`}
+                >
                   {s.done ? "✓" : i + 1}
                 </span>
-                {s.done ? <span className="text-muted line-through">{s.label}</span> : <Link href={s.href} className="font-semibold underline">{s.label}</Link>}
+                {s.done ? (
+                  <span className="text-muted line-through">{s.label}</span>
+                ) : (
+                  <Link href={s.href} className="font-semibold underline">
+                    {s.label}
+                  </Link>
+                )}
               </li>
             ))}
           </ol>
@@ -81,7 +102,14 @@ export default async function Dashboard() {
         <Stat label="Due by the 10th" value={<Money n={due.totalToRemit} />} sub={`For ${monthName(dueMonth)}`} tone="sun" />
       </div>
 
-      <Card title="Recent pay runs" action={<Link href="/app/runs" className="text-sm font-bold text-brand-dark">See all</Link>}>
+      <Card
+        title="Recent pay runs"
+        action={
+          <Link href="/app/runs" className="text-sm font-bold text-brand-dark">
+            See all
+          </Link>
+        }
+      >
         {runs.length === 0 ? (
           <p className="text-sm text-muted">No pay runs yet.</p>
         ) : (

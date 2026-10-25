@@ -56,7 +56,15 @@ async function workersForRun(conn: Conn, run: typeof payRuns.$inferSelect) {
   return conn
     .select()
     .from(workers)
-    .where(and(eq(workers.businessId, run.businessId), inArray(workers.id, ids.map((x) => x.id))));
+    .where(
+      and(
+        eq(workers.businessId, run.businessId),
+        inArray(
+          workers.id,
+          ids.map((x) => x.id),
+        ),
+      ),
+    );
 }
 
 /** Pay already made to a worker in the tax month by other approved runs. */
@@ -89,7 +97,10 @@ async function monthToDate(conn: Conn, businessId: string, workerId: string, tax
 
 /** Recalculate every payslip in a draft run from current worker data. */
 export async function calculateRun(conn: Conn, businessId: string, runId: string) {
-  const [run] = await conn.select().from(payRuns).where(and(eq(payRuns.id, runId), eq(payRuns.businessId, businessId)));
+  const [run] = await conn
+    .select()
+    .from(payRuns)
+    .where(and(eq(payRuns.id, runId), eq(payRuns.businessId, businessId)));
   if (!run) throw new PayrollError("Pay run not found");
   if (run.status !== "draft") throw new PayrollError("This pay run is already approved");
   const [biz] = await conn.select().from(businesses).where(eq(businesses.id, businessId));
@@ -154,7 +165,13 @@ export async function calculateRun(conn: Conn, businessId: string, runId: string
     if (run.kind === "monthly") {
       for (const item of recurring.filter((x) => x.workerId === w.id)) {
         if (item.kind === "earning")
-          earnings.push({ code: `allow:${item.id}`, label: item.label, amount: item.amount, taxable: item.taxable, pensionable: item.pensionable });
+          earnings.push({
+            code: `allow:${item.id}`,
+            label: item.label,
+            amount: item.amount,
+            taxable: item.taxable,
+            pensionable: item.pensionable,
+          });
         else {
           const amount = item.balance === null ? item.amount : Math.min(item.amount, item.balance);
           if (amount > 0) deductions.push({ code: `ded:${item.id}`, label: item.label, amount });
@@ -212,7 +229,10 @@ export async function approveRun(db: Db, businessId: string, runId: string, user
         .where(
           and(
             eq(registerEntries.businessId, businessId),
-            inArray(registerEntries.workerId, slips.map((s) => s.workerId)),
+            inArray(
+              registerEntries.workerId,
+              slips.map((s) => s.workerId),
+            ),
             gte(registerEntries.date, run.periodStart),
             lte(registerEntries.date, run.periodEnd),
             isNull(registerEntries.payRunId),
@@ -232,10 +252,7 @@ export async function approveRun(db: Db, businessId: string, runId: string, user
           .where(and(eq(recurringItems.id, itemId), eq(recurringItems.businessId, businessId)));
       }
     }
-    await tx
-      .update(payRuns)
-      .set({ status: "approved", approvedBy: userId, approvedAt: new Date() })
-      .where(eq(payRuns.id, runId));
+    await tx.update(payRuns).set({ status: "approved", approvedBy: userId, approvedAt: new Date() }).where(eq(payRuns.id, runId));
     await tx.insert(auditLog).values({
       businessId,
       userId,

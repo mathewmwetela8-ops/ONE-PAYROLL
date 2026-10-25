@@ -23,10 +23,15 @@ export default function SignupPage() {
         <Field label="Password" hint="At least 8 characters.">
           <Input name="password" type="password" autoComplete="new-password" minLength={8} required />
         </Field>
-        <SubmitButton className="w-full" pendingText="Creating…">Create account</SubmitButton>
+        <SubmitButton className="w-full" pendingText="Creating…">
+          Create account
+        </SubmitButton>
       </ActionForm>
       <p className="mt-5 text-center text-sm">
-        Already have an account? <Link href="/login" className="font-bold text-brand-dark underline">Log in</Link>
+        Already have an account?{" "}
+        <Link href="/login" className="font-bold text-brand-dark underline">
+          Log in
+        </Link>
       </p>
     </>
   );

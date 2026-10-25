@@ -10,7 +10,10 @@ const k = (n: number) => formatK(n, { symbol: false }).replace(/,/g, "");
 export async function GET(_: Request, ctx: { params: Promise<{ id: string; kind: string }> }) {
   const { id, kind } = await ctx.params;
   const { business } = await requireBusiness();
-  const [run] = await db.select().from(payRuns).where(and(eq(payRuns.id, id), eq(payRuns.businessId, business.id)));
+  const [run] = await db
+    .select()
+    .from(payRuns)
+    .where(and(eq(payRuns.id, id), eq(payRuns.businessId, business.id)));
   if (!run) return new Response("Not found", { status: 404 });
   if (run.status === "draft" && kind !== "register") return new Response("Approve the payroll first", { status: 409 });
 
@@ -24,7 +27,22 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string; kind:
   let body: string;
   if (kind === "register") {
     body = toCsv([
-      ["Worker", "NRC", "Type", "Pay", "Gross", "PAYE", "NAPSA (employee)", "NHIMA (employee)", "Other deductions", "Net pay", "NAPSA (employer)", "NHIMA (employer)", "SDL", "Paid to"],
+      [
+        "Worker",
+        "NRC",
+        "Type",
+        "Pay",
+        "Gross",
+        "PAYE",
+        "NAPSA (employee)",
+        "NHIMA (employee)",
+        "Other deductions",
+        "Net pay",
+        "NAPSA (employer)",
+        "NHIMA (employer)",
+        "SDL",
+        "Paid to",
+      ],
       ...rows.map(({ slip, worker }) => {
         const r = slip.result;
         return [
@@ -51,7 +69,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ id: string; kind:
       workerName: `${worker.firstName} ${worker.lastName}`,
       method: slip.payMethod as PayoutLine["method"],
       amount: slip.net,
-      reference: `${business.name.slice(0, 12)} ${run.reference}`,
+      reference: `Pay ${run.reference}`,
       msisdn: worker.msisdn,
       bankName: worker.bankName,
       bankBranch: worker.bankBranch,

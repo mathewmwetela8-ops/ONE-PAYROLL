@@ -7,7 +7,17 @@ import { buttonClass, type ButtonVariant } from "./ui";
 export type ActionState = { error?: string; ok?: string } | undefined;
 type Action = (prev: ActionState, data: FormData) => Promise<ActionState>;
 
-export function SubmitButton({ children, variant, className, pendingText }: { children: ReactNode; variant?: ButtonVariant; className?: string; pendingText?: string }) {
+export function SubmitButton({
+  children,
+  variant,
+  className,
+  pendingText,
+}: {
+  children: ReactNode;
+  variant?: ButtonVariant;
+  className?: string;
+  pendingText?: string;
+}) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" disabled={pending} className={buttonClass(variant, className)}>

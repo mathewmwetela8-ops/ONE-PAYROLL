@@ -41,9 +41,7 @@ export const ZM_RULES: RuleSet[] = [
 ];
 
 export function rulesFor(date: string, rules: RuleSet[] = ZM_RULES): RuleSet {
-  const applicable = rules
-    .filter((r) => r.effectiveFrom <= date)
-    .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
+  const applicable = rules.filter((r) => r.effectiveFrom <= date).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
   if (!applicable.length) throw new Error(`No statutory rules in force on ${date}`);
   return applicable[0];
 }

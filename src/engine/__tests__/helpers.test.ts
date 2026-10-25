@@ -104,7 +104,14 @@ describe("payout files", () => {
   const lines = [
     { workerName: "Mary Banda", method: "airtel" as const, amount: K("807.40"), reference: "NOV26", msisdn: "0971234567" },
     { workerName: "John Phiri", method: "mtn" as const, amount: K("500"), reference: "NOV26", msisdn: "0961234567" },
-    { workerName: "Ruth Zulu, Jr", method: "bank" as const, amount: K("8074"), reference: "NOV26", accountNumber: "0012345", bankName: "Zanaco" },
+    {
+      workerName: "Ruth Zulu, Jr",
+      method: "bank" as const,
+      amount: K("8074"),
+      reference: "NOV26",
+      accountNumber: "0012345",
+      bankName: "Zanaco",
+    },
   ];
   it("writes one network's lines only", () => {
     expect(mobileMoneyBulkFile("airtel", lines)).toBe("MSISDN,Amount,Name,Reference\r\n260971234567,807.40,Mary Banda,NOV26\r\n");
@@ -113,9 +120,7 @@ describe("payout files", () => {
     expect(bankBulkFile(lines)).toContain('"Ruth Zulu, Jr",0012345,Zanaco,,8074.00,NOV26');
   });
   it("refuses a worker with a bad number", () => {
-    expect(() =>
-      mobileMoneyBulkFile("mtn", [{ workerName: "X", method: "mtn", amount: 100, reference: "R", msisdn: "123" }]),
-    ).toThrow(/X/);
+    expect(() => mobileMoneyBulkFile("mtn", [{ workerName: "X", method: "mtn", amount: 100, reference: "R", msisdn: "123" }])).toThrow(/X/);
   });
 });
 

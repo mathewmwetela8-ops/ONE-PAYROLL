@@ -17,10 +17,15 @@ export default function LoginPage() {
         <Field label="Password">
           <Input name="password" type="password" autoComplete="current-password" required />
         </Field>
-        <SubmitButton className="w-full" pendingText="Logging in…">Log in</SubmitButton>
+        <SubmitButton className="w-full" pendingText="Logging in…">
+          Log in
+        </SubmitButton>
       </ActionForm>
       <p className="mt-5 text-center text-sm">
-        New to OnePayroll? <Link href="/signup" className="font-bold text-brand-dark underline">Create an account</Link>
+        New to OnePayroll?{" "}
+        <Link href="/signup" className="font-bold text-brand-dark underline">
+          Create an account
+        </Link>
       </p>
     </>
   );

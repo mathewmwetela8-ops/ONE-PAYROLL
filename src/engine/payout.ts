@@ -54,16 +54,18 @@ export type PayoutLine = {
 };
 
 function csv(rows: (string | number)[][]): string {
-  return rows
-    .map((r) =>
-      r
-        .map((c) => {
-          const s = String(c);
-          return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-        })
-        .join(","),
-    )
-    .join("\r\n") + "\r\n";
+  return (
+    rows
+      .map((r) =>
+        r
+          .map((c) => {
+            const s = String(c);
+            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+          })
+          .join(","),
+      )
+      .join("\r\n") + "\r\n"
+  );
 }
 
 /**

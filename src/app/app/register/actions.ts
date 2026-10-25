@@ -60,7 +60,9 @@ export async function saveRegister(date: string, _: ActionState, fd: FormData) {
           .values({ businessId: business.id, workerId: w.id, date, ...values })
           .onConflictDoUpdate({ target: [registerEntries.workerId, registerEntries.date], set: values });
       }
-      await tx.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "save", entity: "register", entityId: date, detail: { present } });
+      await tx
+        .insert(auditLog)
+        .values({ businessId: business.id, userId: user.id, action: "save", entity: "register", entityId: date, detail: { present } });
     });
     revalidatePath("/app/register");
     return { ok: `Saved. ${present} worker${present === 1 ? "" : "s"} on the register for this day.` };
@@ -102,7 +104,9 @@ export async function quickAddCasual(date: string, _: ActionState, fd: FormData)
       })
       .returning();
     await db.insert(registerEntries).values({ businessId: business.id, workerId: w.id, date, present: true });
-    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "create", entity: "worker", entityId: w.id, detail: { quickAdd: true } });
+    await db
+      .insert(auditLog)
+      .values({ businessId: business.id, userId: user.id, action: "create", entity: "worker", entityId: w.id, detail: { quickAdd: true } });
     revalidatePath("/app/register");
     return { ok: `${name.join(" ")} added and marked present.` };
   });
@@ -120,7 +124,15 @@ export async function markAllPresent(date: string) {
       await db
         .select({ w: registerEntries.workerId })
         .from(registerEntries)
-        .where(and(eq(registerEntries.date, date), inArray(registerEntries.workerId, casuals.map((c) => c.id))))
+        .where(
+          and(
+            eq(registerEntries.date, date),
+            inArray(
+              registerEntries.workerId,
+              casuals.map((c) => c.id),
+            ),
+          ),
+        )
     ).map((x) => x.w),
   );
   const missing = casuals.filter((c) => !existing.has(c.id));

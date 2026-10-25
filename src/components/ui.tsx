@@ -22,9 +22,19 @@ export function PageHeader({ title, sub, action }: { title: string; sub?: ReactN
   );
 }
 
-export function Card({ children, className, title, action }: { children: ReactNode; className?: string; title?: string; action?: ReactNode }) {
+export function Card({
+  children,
+  className,
+  title,
+  action,
+}: {
+  children: ReactNode;
+  className?: string;
+  title?: string;
+  action?: ReactNode;
+}) {
   return (
-    <section className={cx("rounded-2xl border border-line bg-white p-4 sm:p-5", className)}>
+    <section className={cx("min-w-0 rounded-2xl border border-line bg-white p-4 sm:p-5", className)}>
       {(title || action) && (
         <div className="mb-3 flex items-center justify-between gap-2">
           {title && <h2 className="font-bold">{title}</h2>}
@@ -44,7 +54,11 @@ const btn = {
 };
 export type ButtonVariant = keyof typeof btn;
 export const buttonClass = (v: ButtonVariant = "primary", extra?: string) =>
-  cx("inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition disabled:opacity-50", btn[v], extra);
+  cx(
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition disabled:opacity-50",
+    btn[v],
+    extra,
+  );
 
 export function ButtonLink({ variant, className, ...p }: ComponentProps<typeof Link> & { variant?: ButtonVariant }) {
   return <Link {...p} className={buttonClass(variant, className)} />;
@@ -106,6 +120,12 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function Logo({ white, className }: { white?: boolean; className?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={white ? "/onepayroll-logo-horizontal-white.svg" : "/onepayroll-logo-horizontal.svg"} alt="OnePayroll" className={cx("h-8 w-auto", className)} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={white ? "/onepayroll-logo-horizontal-white.svg" : "/onepayroll-logo-horizontal.svg"}
+      alt="OnePayroll"
+      className={cx("h-8 w-auto", className)}
+    />
+  );
 }
