@@ -29,6 +29,20 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
+  /** One Digital staff: support can see and help companies, superadmin can also manage staff and settings. */
+  platformRole: text("platform_role", { enum: ["none", "support", "superadmin"] })
+    .notNull()
+    .default("none"),
+  /** Set on accounts created for someone else: they choose their own password from the emailed link. */
+  mustSetPassword: boolean("must_set_password").notNull().default(false),
+  disabled: boolean("disabled").notNull().default(false),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
+  /** Two-step verification (TOTP, as in Google Authenticator). The secret is encrypted with APP_SECRET. */
+  totpSecret: text("totp_secret"),
+  totpEnabled: boolean("totp_enabled").notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -58,9 +72,23 @@ export const businesses = pgTable("businesses", {
   /** Usually the accountant. Gets the payroll register and payslips when a pay run is approved, if switched on. */
   reportsEmail: text("reports_email"),
   autoReportsEmail: boolean("auto_reports_email").notNull().default(false),
-  plan: text("plan", { enum: ["free", "starter"] })
+  plan: text("plan", { enum: ["free", "trial", "starter", "business", "enterprise"] })
     .notNull()
-    .default("free"),
+    .default("trial"),
+  /** suspended: nobody in the company can open it (unpaid, or on request). Data is kept. */
+  status: text("status", { enum: ["active", "suspended"] })
+    .notNull()
+    .default("active"),
+  suspendedReason: text("suspended_reason"),
+  trialEndsAt: date("trial_ends_at"),
+  /** Plan limits; null means no limit. */
+  maxWorkers: integer("max_workers"),
+  maxUsers: integer("max_users"),
+  /** Features switched on or off for this company by One Digital, e.g. { "mobile-payouts": true }. */
+  features: jsonb("features").$type<Record<string, boolean>>().notNull().default({}),
+  /** Notes for One Digital staff only. */
+  adminNotes: text("admin_notes"),
+  createdBy: uuid("created_by"),
   createdAt: createdAt(),
 });
 
@@ -89,8 +117,87 @@ export const sessions = pgTable("sessions", {
     .references(() => users.id, { onDelete: "cascade" }),
   businessId: uuid("business_id").references(() => businesses.id, { onDelete: "set null" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** Admin sessions only become usable after the second step (TOTP) is passed. */
+  verified: boolean("verified").notNull().default(true),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
 });
+
+/** One-time links: set your password (invitations) and reset your password. Only the hash is stored. */
+export const userTokens = pgTable("user_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: ["invite", "reset"] }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+/** Counting attempts per key (login per email and per IP, password resets) to slow down guessing. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Release notes and announcements that One Digital publishes to companies from the admin panel. */
+export const releases = pgTable("releases", {
+  id: id(),
+  version: text("version"),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  kind: text("kind", { enum: ["feature", "fix", "security", "maintenance", "notice"] })
+    .notNull()
+    .default("feature"),
+  /** Empty means every company. */
+  businessIds: jsonb("business_ids").$type<string[]>().notNull().default([]),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const releaseReads = pgTable(
+  "release_reads",
+  {
+    releaseId: uuid("release_id")
+      .notNull()
+      .references(() => releases.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.releaseId, t.userId] })],
+);
+
+/** Platform-wide settings, one row per key (maintenance mode, public sign-up). */
+export const platformSettings = pgTable("platform_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** What One Digital staff did in the admin panel, and security events (logins, lockouts). */
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: id(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    businessId: uuid("business_id").references(() => businesses.id, { onDelete: "set null" }),
+    targetUserId: uuid("target_user_id").references(() => users.id, { onDelete: "set null" }),
+    detail: jsonb("detail").$type<Record<string, unknown>>(),
+    ip: text("ip"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_audit_at_idx").on(t.at)],
+);
 
 export type PieceRates = Record<string, { label: string; rate: number }>;
 
@@ -295,6 +402,8 @@ export const messages = pgTable(
 );
 
 export type Business = typeof businesses.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Release = typeof releases.$inferSelect;
 export type Worker = typeof workers.$inferSelect;
 export type PayRun = typeof payRuns.$inferSelect;
 export type Payslip = typeof payslips.$inferSelect;

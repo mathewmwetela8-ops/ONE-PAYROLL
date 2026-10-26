@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { auditLog, memberships, payRuns, payslips, runAdjustments, workers } from "@/db/schema";
 import { monthEnd, monthStart, toNgwee } from "@/engine";
+import { clearHits, hit } from "@/lib/security/rate-limit";
 import { requireWriter, verifySecret } from "@/lib/auth";
 import { safe, str } from "@/lib/action";
 import { approveRun, calculateRun, PayrollError } from "@/lib/payroll";
@@ -134,7 +135,10 @@ export async function approve(runId: string, _: ActionState, fd: FormData) {
       .select()
       .from(memberships)
       .where(and(eq(memberships.userId, user.id), eq(memberships.businessId, business.id)));
-    if (!(await verifySecret(str(fd, "pin"), m?.approvalPinHash ?? null))) return { error: "That PIN is not right" };
+    if (!m?.approvalPinHash) return { error: "Set your approval PIN in Settings first" };
+    if (!(await hit(`pin:${user.id}`, 5, 900)).ok) return { error: "Too many wrong PINs. Wait 15 minutes and try again." };
+    if (!(await verifySecret(str(fd, "pin"), m.approvalPinHash))) return { error: "That PIN is not right" };
+    await clearHits(`pin:${user.id}`);
     try {
       await approveRun(db, business.id, runId, user.id);
     } catch (e) {

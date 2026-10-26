@@ -7,6 +7,14 @@ const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin
 export const metadata: Metadata = {
   title: { default: "OnePayroll", template: "%s · OnePayroll" },
   description: "Low-cost, powerful, simple payroll for Zambian businesses. By One Digital.",
+  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  applicationName: "OnePayroll",
+  openGraph: {
+    siteName: "OnePayroll",
+    type: "website",
+    locale: "en_ZM",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "OnePayroll: payroll for Zambian businesses" }],
+  },
   icons: { icon: "/onepayroll-favicon-32.png", apple: "/icon-192.png" },
 };
 

@@ -22,6 +22,13 @@
       "when": 1792927305874,
       "tag": "0002_worker_department",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793041653012,
+      "tag": "0003_admin_security",
+      "breakpoints": true
     }
   ]
 }

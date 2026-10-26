@@ -1,0 +1,161 @@
+import "server-only";
+import { and, count, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { businesses, memberships, users, type User } from "@/db/schema";
+import { normalizeMsisdn } from "@/engine";
+import { createUserToken, hashSecret } from "./auth";
+import { CHANNEL_LABEL, deliver, type Channel, type Outcome } from "./delivery";
+import { adminLog } from "./platform";
+import { limitsFor, TRIAL_DAYS, type PlanId } from "./plans";
+import { randomToken } from "./security/crypto";
+import { baseUrl } from "./share";
+
+export type Role = "owner" | "admin" | "viewer";
+export const ROLE_LABEL: Record<Role, string> = { owner: "Owner", admin: "Payroll officer", viewer: "View only" };
+export type SendResult = { channel: Channel; status: Outcome["status"]; error?: string };
+
+/** Email (and SMS when there is a phone) with the one-time link to set or reset a password. */
+export async function sendAccountEmail(o: {
+  user: Pick<User, "name" | "email" | "phone">;
+  kind: "invite" | "reset";
+  token: string;
+  businessName?: string;
+  invitedBy?: string;
+  sms?: boolean;
+}): Promise<{ link: string; results: SendResult[] }> {
+  const link = `${await baseUrl()}/set-password/${o.token}`;
+  const first = o.user.name.split(" ")[0];
+  const text =
+    o.kind === "invite"
+      ? `Hello ${first},\n\n${o.invitedBy ?? "One Digital"} has set up a OnePayroll account for you${o.businessName ? ` at ${o.businessName}` : ""}.\n\nYour login email: ${o.user.email}\n\nChoose your password here (the link works once, for 3 days):\n${link}\n\nThen log in any time at ${await baseUrl()}/login\n\nOnePayroll by One Digital`
+      : `Hello ${first},\n\nSomeone asked to reset the password for your OnePayroll account (${o.user.email}).\n\nChoose a new password here (the link works once, for 2 hours):\n${link}\n\nIf this wasn't you, you can ignore this email. Your password stays the same.\n\nOnePayroll by One Digital`;
+  const results: SendResult[] = [];
+  const email = await deliver({
+    channel: "email",
+    to: o.user.email,
+    toName: o.user.name,
+    subject: o.kind === "invite" ? "Your OnePayroll account is ready" : "Reset your OnePayroll password",
+    text,
+  });
+  results.push({ channel: "email", status: email.status, error: email.error });
+  const msisdn = o.user.phone ? normalizeMsisdn(o.user.phone) : null;
+  if (o.sms && msisdn) {
+    const sms = await deliver({
+      channel: "sms",
+      to: msisdn,
+      text:
+        o.kind === "invite"
+          ? `OnePayroll: your account${o.businessName ? ` for ${o.businessName}` : ""} is ready. Login: ${o.user.email}. Set your password: ${link}`
+          : `OnePayroll: reset your password here (2 hours): ${link}`,
+    });
+    results.push({ channel: "sms", status: sms.status, error: sms.error });
+  }
+  return { link, results };
+}
+
+export const describeResults = (r: SendResult[]) =>
+  r
+    .map((x) =>
+      x.status === "sent"
+        ? `${CHANNEL_LABEL[x.channel]} sent`
+        : x.status === "test"
+          ? `${CHANNEL_LABEL[x.channel]} logged (test mode)`
+          : x.status === "not_set_up"
+            ? `${CHANNEL_LABEL[x.channel]} not set up yet`
+            : `${CHANNEL_LABEL[x.channel]} failed${x.error ? `: ${x.error}` : ""}`,
+    )
+    .join(" · ");
+
+/**
+ * Give someone access to a business. A new person gets an account that waits for them to choose
+ * a password from the emailed link; someone who already has an account is just added.
+ */
+export async function addPerson(o: {
+  businessId: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: Role;
+  by: { id: string; name: string };
+  sms?: boolean;
+}) {
+  const email = o.email.trim().toLowerCase();
+  const [biz] = await db.select().from(businesses).where(eq(businesses.id, o.businessId));
+  if (!biz) throw new Error("Company not found");
+  const { maxUsers } = limitsFor(biz);
+  const [{ n }] = await db.select({ n: count() }).from(memberships).where(eq(memberships.businessId, o.businessId));
+  if (maxUsers !== null && n >= maxUsers) throw new Error(`This plan allows ${maxUsers} user${maxUsers === 1 ? "" : "s"}. Upgrade the plan or remove someone first.`);
+
+  let [u] = await db.select().from(users).where(eq(users.email, email));
+  const isNew = !u;
+  if (!u) {
+    [u] = await db
+      .insert(users)
+      .values({
+        name: o.name.trim(),
+        email,
+        phone: o.phone ? (normalizeMsisdn(o.phone) ?? o.phone) : null,
+        // Nobody knows this password: the person sets their own from the link.
+        passwordHash: await hashSecret(randomToken()),
+        mustSetPassword: true,
+      })
+      .returning();
+  }
+  const [already] = await db
+    .select()
+    .from(memberships)
+    .where(and(eq(memberships.userId, u.id), eq(memberships.businessId, o.businessId)));
+  if (already) throw new Error(`${email} already has access to ${biz.name}`);
+  await db.insert(memberships).values({ userId: u.id, businessId: o.businessId, role: o.role });
+
+  let sent: { link: string | null; results: SendResult[] } = { link: null, results: [] };
+  if (isNew || u.mustSetPassword) {
+    const token = await createUserToken(u.id, "invite", o.by.id);
+    sent = await sendAccountEmail({ user: u, kind: "invite", token, businessName: biz.name, invitedBy: o.by.name, sms: o.sms });
+  } else {
+    const r = await deliver({
+      channel: "email",
+      to: u.email,
+      toName: u.name,
+      subject: `You now have access to ${biz.name} on OnePayroll`,
+      text: `Hello ${u.name.split(" ")[0]},\n\n${o.by.name} has given you access to ${biz.name} on OnePayroll. Log in with your usual email and password at ${await baseUrl()}/login\n\nOnePayroll by One Digital`,
+    });
+    sent.results.push({ channel: "email", status: r.status, error: r.error });
+  }
+  await adminLog("person_added", { actorId: o.by.id, businessId: o.businessId, targetUserId: u.id, detail: { role: o.role, isNew } });
+  return { user: u, isNew, ...sent };
+}
+
+/** A new customer company with its owner, as created by One Digital in the admin panel. */
+export async function createCompany(o: {
+  company: { name: string; tpin?: string | null; phone?: string | null; email?: string | null; plan: PlanId; trialDays?: number; maxWorkers?: number | null; maxUsers?: number | null; adminNotes?: string | null };
+  owner: { name: string; email: string; phone?: string | null };
+  by: { id: string; name: string };
+  sms?: boolean;
+}) {
+  const { company: c } = o;
+  const [b] = await db
+    .insert(businesses)
+    .values({
+      name: c.name.trim(),
+      tpin: c.tpin || null,
+      phone: c.phone || null,
+      email: c.email || null,
+      plan: c.plan,
+      trialEndsAt: c.plan === "trial" ? new Date(Date.now() + (c.trialDays ?? TRIAL_DAYS) * 86400_000).toISOString().slice(0, 10) : null,
+      maxWorkers: c.maxWorkers ?? null,
+      maxUsers: c.maxUsers ?? null,
+      adminNotes: c.adminNotes || null,
+      createdBy: o.by.id,
+    })
+    .returning();
+  await adminLog("company_created", { actorId: o.by.id, businessId: b.id, detail: { name: b.name, plan: b.plan } });
+  try {
+    const person = await addPerson({ businessId: b.id, ...o.owner, role: "owner", by: o.by, sms: o.sms });
+    return { business: b, ...person };
+  } catch (e) {
+    // Keep it all-or-nothing: no company without its owner.
+    await db.delete(businesses).where(eq(businesses.id, b.id));
+    throw e;
+  }
+}

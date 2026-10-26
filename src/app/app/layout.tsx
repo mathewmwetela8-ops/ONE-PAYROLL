@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { BottomNav, TopNav } from "@/components/nav";
 import { BrandLockup, buttonClass } from "@/components/ui";
+import { VersionWatch } from "@/components/version-watch";
 import { requireBusiness } from "@/lib/auth";
+import { unreadReleases } from "@/lib/releases";
 import { logout } from "../(auth)/actions";
+import { dismissUpdates } from "./updates/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { business, user } = await requireBusiness();
+  const news = await unreadReleases(business.id, user.id);
   return (
     <div className="flex min-h-screen flex-col">
       <header className="no-print hero sticky top-0 z-20">
@@ -30,7 +34,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <div className="h-1.5 bg-gradient-to-r from-sun via-[#ffe07a] to-sun" />
       </header>
+      {news.length > 0 && (
+        <div className="no-print mx-auto mt-4 w-full max-w-6xl px-4">
+          <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">
+            <span className="rounded-full bg-sun px-2 py-0.5 text-xs font-extrabold">NEW</span>
+            <span className="min-w-0 flex-1">
+              <b>{news[0].title}</b>
+              {news.length > 1 && <span className="text-muted"> and {news.length - 1} more</span>}
+            </span>
+            <Link href="/app/updates" className="font-bold text-brand-dark underline">
+              Read
+            </Link>
+            <form action={dismissUpdates}>
+              <button className="font-bold text-muted hover:text-forest" aria-label="Dismiss">
+                Dismiss
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 md:pb-10">{children}</main>
+      <VersionWatch />
       <BottomNav />
     </div>
   );

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, registerEntries, workers } from "@/db/schema";
 import { normalizeMsisdn, detectNetwork, toNgwee } from "@/engine";
+import { assertWorkerRoom } from "@/lib/limits";
 import { requireWriter } from "@/lib/auth";
 import { safe, str, opt } from "@/lib/action";
 import type { ActionState } from "@/components/forms";
@@ -87,6 +88,7 @@ export async function quickAddCasual(date: string, _: ActionState, fd: FormData)
       return { error: "Enter the daily rate in kwacha" };
     }
     const network = msisdn ? detectNetwork(msisdn) : null;
+    await assertWorkerRoom(business, 1);
     const [w] = await db
       .insert(workers)
       .values({

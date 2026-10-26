@@ -9,6 +9,7 @@ import { detectNetwork, normalizeMsisdn, toNgwee } from "@/engine";
 import { requireWriter } from "@/lib/auth";
 import { opt, safe, str } from "@/lib/action";
 import { readImport } from "@/lib/import-workers";
+import { assertWorkerRoom } from "@/lib/limits";
 import type { ActionState } from "@/components/forms";
 
 function kwacha(fd: FormData, key: string, label: string): number {
@@ -102,6 +103,7 @@ export async function saveWorker(workerId: string | null, _: ActionState, fd: Fo
         .returning({ id: workers.id });
       if (!w) return { error: "Worker not found" };
     } else {
+      await assertWorkerRoom(business, 1);
       const [w] = await db
         .insert(workers)
         .values({ ...values, businessId: business.id })
@@ -124,6 +126,7 @@ export async function saveWorker(workerId: string | null, _: ActionState, fd: Fo
 
 export async function setWorkerActive(workerId: string, active: boolean) {
   const { business, user } = await requireWriter();
+  if (active) await assertWorkerRoom(business, 1);
   await db
     .update(workers)
     .set({ active, endDate: active ? null : new Date().toISOString().slice(0, 10) })
@@ -198,6 +201,7 @@ export async function importWorkers(_: ActionState, fd: FormData) {
         error: `Fix ${blocking.length} row${blocking.length === 1 ? "" : "s"} first: ${blocking[0].message} (row ${blocking[0].row})`,
       };
     if (!rows.length) return { error: "No workers to import" };
+    await assertWorkerRoom(business, rows.length);
     await db.transaction(async (tx) => {
       for (const { row: _row, allowances, ...w } of rows) {
         const [saved] = await tx

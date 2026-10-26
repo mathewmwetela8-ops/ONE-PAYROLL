@@ -48,7 +48,7 @@ export function channelSetup(): Record<Channel, { ready: boolean; provider: stri
   };
 }
 
-let transport: nodemailer.Transporter | null = null;
+let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 async function sendEmail(o: Outgoing): Promise<Outcome> {
   transport ??= nodemailer.createTransport(env("SMTP_URL")!);

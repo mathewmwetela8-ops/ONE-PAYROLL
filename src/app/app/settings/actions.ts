@@ -3,8 +3,12 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { auditLog, businesses, memberships } from "@/db/schema";
-import { hashSecret, requireBusiness, verifySecret } from "@/lib/auth";
+import { auditLog, businesses, memberships, sessions, users } from "@/db/schema";
+import { addPerson, describeResults, type Role } from "@/lib/accounts";
+import { hashSecret, requireBusiness, requireOwner, revokeSessions, verifySecret } from "@/lib/auth";
+import { adminLog } from "@/lib/platform";
+import { passwordProblem } from "@/lib/security/password";
+import { hit } from "@/lib/security/rate-limit";
 import { opt, safe, str } from "@/lib/action";
 import type { ActionState } from "@/components/forms";
 
@@ -48,7 +52,9 @@ export async function saveBusiness(_: ActionState, fd: FormData) {
 export async function changePin(_: ActionState, fd: FormData) {
   return safe(async () => {
     const { business, user, membership } = await requireBusiness();
-    if (!(await verifySecret(str(fd, "current"), membership.approvalPinHash))) return { error: "Current PIN is not right" };
+    // Someone invited by One Digital or a colleague sets their first PIN without a current one.
+    if (membership.approvalPinHash && !(await verifySecret(str(fd, "current"), membership.approvalPinHash)))
+      return { error: "Current PIN is not right" };
     const pin = str(fd, "pin");
     if (!/^\d{4,6}$/.test(pin)) return { error: "New PIN must be 4 to 6 digits" };
     await db
@@ -85,5 +91,52 @@ export async function saveAutomation(_: ActionState, fd: FormData) {
       .values({ businessId: business.id, userId: user.id, action: "update", entity: "automation", entityId: business.id });
     revalidatePath("/app", "layout");
     return { ok: "Automatic sending saved" };
+  });
+}
+
+export async function invitePerson(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const { business, user } = await requireOwner();
+    const email = str(fd, "email").toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email address" };
+    const role = str(fd, "role") as Role;
+    if (!["owner", "admin", "viewer"].includes(role)) return { error: "Choose what they can do" };
+    const r = await addPerson({ businessId: business.id, name: str(fd, "name"), email, phone: opt(fd, "phone"), role, by: user, sms: true });
+    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "invite", entity: "membership", entityId: r.user.id, detail: { email, role } });
+    revalidatePath("/app/settings");
+    return { ok: `${r.user.name} added. ${describeResults(r.results)}.${r.results.every((x) => x.status !== "sent") && r.link ? ` Share this one-time link with them: ${r.link}` : ""}` };
+  });
+}
+
+export async function removePerson(userId: string) {
+  const { business, user } = await requireOwner();
+  if (userId === user.id) throw new Error("You can't remove yourself");
+  await db.delete(memberships).where(and(eq(memberships.userId, userId), eq(memberships.businessId, business.id)));
+  // Their sessions in this business end now.
+  await db.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.businessId, business.id)));
+  await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "remove", entity: "membership", entityId: userId });
+  revalidatePath("/app/settings");
+}
+
+export async function changePassword(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const { user } = await requireBusiness();
+    if (!(await hit(`pw:${user.id}`, 5, 900)).ok) return { error: "Too many tries. Wait 15 minutes." };
+    if (!(await verifySecret(str(fd, "current"), user.passwordHash))) return { error: "Current password is not right" };
+    const pw = str(fd, "password");
+    const problem = passwordProblem(pw, user);
+    if (problem) return { error: problem };
+    await db.update(users).set({ passwordHash: await hashSecret(pw), passwordChangedAt: new Date() }).where(eq(users.id, user.id));
+    await revokeSessions(user.id, true);
+    await adminLog("password_changed", { actorId: user.id, targetUserId: user.id });
+    return { ok: "Password changed. Every other device has been signed out." };
+  });
+}
+
+export async function signOutOthers(_: ActionState) {
+  return safe(async () => {
+    const { user } = await requireBusiness();
+    await revokeSessions(user.id, true);
+    return { ok: "Signed out everywhere else" };
   });
 }

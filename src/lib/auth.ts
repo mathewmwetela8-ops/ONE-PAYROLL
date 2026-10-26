@@ -1,37 +1,39 @@
 import "server-only";
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
-import { businesses, memberships, sessions, users } from "@/db/schema";
+import { businesses, memberships, rateLimits, sessions, userTokens, users, type User } from "@/db/schema";
+import { getPlatformSettings } from "./platform";
+import { clientIp, userAgent } from "./request";
+import { randomToken, sha256 } from "./security/crypto";
 
-const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const COOKIE = "op_session";
-const SESSION_DAYS = 14;
 
-export async function hashSecret(secret: string): Promise<string> {
-  const salt = randomBytes(16);
-  const key = await scrypt(secret, salt, 64);
-  return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
-}
+// Company users stay signed in for up to 14 days, but are signed out after 3 days without using
+// the app. One Digital staff get 12 hours, and are signed out after 1 idle hour.
+const LIMITS = {
+  user: { maxMs: 14 * 86400_000, idleMs: 3 * 86400_000 },
+  staff: { maxMs: 12 * 3600_000, idleMs: 3600_000 },
+};
 
-export async function verifySecret(secret: string, stored: string | null): Promise<boolean> {
-  if (!stored) return false;
-  const [, salt, key] = stored.split("$");
-  const expected = Buffer.from(key, "base64");
-  const actual = await scrypt(secret, Buffer.from(salt, "base64"), expected.length);
-  return timingSafeEqual(actual, expected);
-}
+export { hashSecret, verifySecret } from "./security/hash";
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const isStaff = (u: Pick<User, "platformRole">) => u.platformRole !== "none";
 
-export async function startSession(userId: string, businessId: string | null) {
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
-  await db.insert(sessions).values({ tokenHash: sha256(token), userId, businessId, expiresAt });
+export async function startSession(user: Pick<User, "id" | "platformRole">, businessId: string | null, o: { verified?: boolean } = {}) {
+  const token = randomToken();
+  const expiresAt = new Date(Date.now() + LIMITS[isStaff(user) ? "staff" : "user"].maxMs);
+  await db.insert(sessions).values({
+    tokenHash: sha256(token),
+    userId: user.id,
+    businessId,
+    expiresAt,
+    verified: o.verified ?? true,
+    ip: await clientIp(),
+    userAgent: await userAgent(),
+  });
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -48,28 +50,57 @@ export async function endSession() {
   jar.delete(COOKIE);
 }
 
-export const getSession = cache(async () => {
+/** Sign a user out everywhere (after a password change, when disabled, or on request). */
+export async function revokeSessions(userId: string, keepCurrent = false) {
+  const token = keepCurrent ? (await cookies()).get(COOKIE)?.value : undefined;
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), token ? ne(sessions.tokenHash, sha256(token)) : undefined));
+}
+
+/** The current session, including one still waiting for its two-step code. */
+export const getRawSession = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
+  const hash = sha256(token);
   const [row] = await db
-    .select({ user: users, businessId: sessions.businessId })
+    .select({ user: users, businessId: sessions.businessId, verified: sessions.verified, lastSeenAt: sessions.lastSeenAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, new Date())));
-  return row ?? null;
+    .where(and(eq(sessions.tokenHash, hash), gt(sessions.expiresAt, new Date())));
+  if (!row) return null;
+  const idle = Date.now() - row.lastSeenAt.getTime();
+  if (row.user.disabled || idle > LIMITS[isStaff(row.user) ? "staff" : "user"].idleMs) {
+    await db.delete(sessions).where(eq(sessions.tokenHash, hash));
+    return null;
+  }
+  // Note activity at most once a minute to keep writes down.
+  if (idle > 60_000) await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.tokenHash, hash));
+  return row;
+});
+
+/** The signed-in user, once any second step is done. */
+export const getSession = cache(async () => {
+  const s = await getRawSession();
+  return s?.verified ? s : null;
 });
 
 /** The signed-in user and the business they are working in, or a redirect. */
 export const requireBusiness = cache(async () => {
   const s = await getSession();
   if (!s) redirect("/login");
-  if (!s.businessId) redirect("/onboarding");
+  if (!s.businessId) redirect(isStaff(s.user) ? "/admin" : "/onboarding");
   const [row] = await db
     .select({ business: businesses, membership: memberships })
     .from(memberships)
     .innerJoin(businesses, eq(businesses.id, memberships.businessId))
     .where(and(eq(memberships.userId, s.user.id), eq(memberships.businessId, s.businessId)));
   if (!row) redirect("/onboarding");
+  const settings = await getPlatformSettings();
+  if (settings.maintenance.on && !isStaff(s.user)) redirect("/maintenance");
+  if (row.business.status === "suspended") redirect("/account-paused");
+  if (row.business.plan === "trial" && row.business.trialEndsAt && row.business.trialEndsAt < new Date().toISOString().slice(0, 10))
+    redirect("/account-paused");
   return { user: s.user, business: row.business, membership: row.membership };
 });
 
@@ -77,4 +108,61 @@ export async function requireWriter() {
   const ctx = await requireBusiness();
   if (ctx.membership.role === "viewer") throw new Error("You have view-only access to this business");
   return ctx;
+}
+
+export async function requireOwner() {
+  const ctx = await requireBusiness();
+  if (ctx.membership.role !== "owner") throw new Error("Only the business owner can do that");
+  return ctx;
+}
+
+/** One Digital staff with two-step verification on. Superadmin-only pages pass `superadmin`. */
+export const requireStaff = cache(async (level: "support" | "superadmin" = "support") => {
+  const raw = await getRawSession();
+  if (!raw) redirect("/login?next=/admin");
+  if (!isStaff(raw.user)) redirect("/app");
+  if (!raw.verified) redirect("/login/verify");
+  if (!raw.user.totpEnabled) redirect("/setup-2fa");
+  if (level === "superadmin" && raw.user.platformRole !== "superadmin") throw new Error("Only a superadmin can do that");
+  return { user: raw.user };
+});
+
+/** A one-time link token (invite or password reset). Returns the raw token for the link; only its hash is stored. */
+export async function createUserToken(userId: string, purpose: "invite" | "reset", createdBy?: string | null) {
+  const token = randomToken();
+  const hours = purpose === "invite" ? 72 : 2;
+  // An older unused link of the same kind stops working when a new one is made.
+  await db
+    .update(userTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(userTokens.userId, userId), eq(userTokens.purpose, purpose), isNull(userTokens.usedAt)));
+  await db.insert(userTokens).values({
+    tokenHash: sha256(token),
+    userId,
+    purpose,
+    expiresAt: new Date(Date.now() + hours * 3600_000),
+    createdBy: createdBy ?? null,
+  });
+  return token;
+}
+
+/** The user a link token belongs to, if it is unused and in date. */
+export async function findUserToken(token: string) {
+  const [row] = await db
+    .select({ token: userTokens, user: users })
+    .from(userTokens)
+    .innerJoin(users, eq(users.id, userTokens.userId))
+    .where(and(eq(userTokens.tokenHash, sha256(token)), isNull(userTokens.usedAt), gt(userTokens.expiresAt, new Date())));
+  return row ?? null;
+}
+
+export async function useUserToken(token: string) {
+  await db.update(userTokens).set({ usedAt: new Date() }).where(eq(userTokens.tokenHash, sha256(token)));
+}
+
+/** Housekeeping: drop expired sessions, links and rate-limit rows. */
+export async function pruneExpired() {
+  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
+  await db.delete(userTokens).where(lt(userTokens.expiresAt, new Date(Date.now() - 30 * 86400_000)));
+  await db.delete(rateLimits).where(lt(rateLimits.windowStart, new Date(Date.now() - 86400_000)));
 }
