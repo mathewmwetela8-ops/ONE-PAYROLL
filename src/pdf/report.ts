@@ -1,6 +1,6 @@
 // Any report table as a branded A4 PDF. Wide tables turn the page to landscape; long ones run onto
 // more pages with the column headings repeated.
-import type { PDFPage } from "pdf-lib";
+import type { PDFDocument, PDFPage } from "pdf-lib";
 import type { ReportTable } from "../reports/build";
 import {
   A4,
@@ -44,8 +44,8 @@ function cell(page: PDFPage, value: string, x: number, w: number, y: number, mon
   else text(page, value, x + PAD, y, SIZE, font, FOREST, w - 2 * PAD);
 }
 
-export async function reportPdf(t: ReportTable): Promise<Uint8Array> {
-  const { pdf, fonts: f } = await newPdf(`${t.title} - ${t.reference}`, t.business);
+/** Draws a report table onto new pages of an existing PDF and returns those pages (footers are added by the caller). */
+export function drawTable(pdf: PDFDocument, f: Fonts, t: ReportTable): PDFPage[] {
   const size = t.columns.length > 5 ? A4_LANDSCAPE : A4;
   const [W, H] = size;
   const tableW = W - 2 * MARGIN;
@@ -105,7 +105,12 @@ export async function reportPdf(t: ReportTable): Promise<Uint8Array> {
     text(page, note, MARGIN, y, 8.5, f.regular, MUTED, tableW);
     y -= 6;
   }
+  return pages;
+}
 
+export async function reportPdf(t: ReportTable): Promise<Uint8Array> {
+  const { pdf, fonts: f } = await newPdf(`${t.title} - ${t.reference}`, t.business);
+  const pages = drawTable(pdf, f, t);
   pages.forEach((p, i) =>
     footer(p, f, `${t.title} · ${t.reference}`, `Page ${i + 1} of ${pages.length} · Made with OnePayroll by One Digital`),
   );

@@ -106,6 +106,54 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         sub="Every report in one place. Save it as a PDF, print it, open it in Excel or email it."
       />
 
+      <section className="glass rise mb-4 flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <span className="icon-chip sun h-12 w-12 shrink-0 rounded-2xl" aria-hidden="true">
+            <Icon d={ICONS.chart} className="h-6 w-6" />
+          </span>
+          <div>
+            <h2 className="text-lg font-extrabold">Management report · {monthName(month)}</h2>
+            <p className="text-sm text-muted">
+              Every report for the month in one pack: headline figures, cost by department, payroll, payments, returns and what is due.
+            </p>
+            <details className="mt-1">
+              <summary className="cursor-pointer list-none text-xs font-bold text-brand-dark">
+                <span className="inline-flex items-center gap-1">
+                  <Icon d={ICONS.mail} className="h-3.5 w-3.5" /> Email this report
+                </span>
+              </summary>
+              <ActionForm action={emailReport} className="mt-2 max-w-md">
+                <input type="hidden" name="kind" value="management" />
+                <input type="hidden" name="month" value={month} />
+                <div className="flex gap-2">
+                  <Input
+                    name="to"
+                    type="email"
+                    required
+                    defaultValue={defaultTo}
+                    placeholder="name@example.co.zm"
+                    aria-label="Email address"
+                  />
+                  <SubmitButton className="shrink-0" pendingText="Sending…">
+                    Send
+                  </SubmitButton>
+                </div>
+              </ActionForm>
+            </details>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Link href={`/app/reports/print?kind=management&month=${month}`} className={buttonClass("primary")}>
+            <Icon d={ICONS.print} />
+            Print
+          </Link>
+          <a href={`/app/reports/file?kind=management&month=${month}&download`} className={buttonClass("dark")}>
+            <Icon d={ICONS.download} />
+            PDF
+          </a>
+        </div>
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="Monthly reports"

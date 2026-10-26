@@ -43,7 +43,10 @@ import {
   type Worker,
 } from "./store";
 import { AutomationFields } from "../../src/components/automation-fields";
+import { ManagementSheet } from "../../src/components/management-sheet";
 import { ReportSheet } from "../../src/components/report-sheet";
+import { managementPdf } from "../../src/pdf/management";
+import { managementPack, type ManagementPack, type PackRun } from "../../src/reports/management";
 import { importTemplateCsv, importedGross, readImport, type ImportResult } from "../../src/lib/import-workers";
 import { payslipFileName, payslipsPdf, type PayslipDoc } from "../../src/pdf/payslip";
 import { reportPdf } from "../../src/pdf/report";
@@ -2602,9 +2605,10 @@ function Returns({ ctx, month: m }: { ctx: Ctx; month?: string }) {
 
 const MONTH_REPORTS = ["payroll-summary", "whats-due", "paye-return", "napsa-return", "nhima-return"] as const;
 const RUN_REPORTS = ["payroll-register", "payment-list", "payslips"] as const;
-type ReportKind = (typeof MONTH_REPORTS)[number] | (typeof RUN_REPORTS)[number];
+type ReportKind = (typeof MONTH_REPORTS)[number] | (typeof RUN_REPORTS)[number] | "management";
 type ReportSpec = { kind: ReportKind; month?: string; runId?: string };
 const REPORT_INFO: Record<ReportKind, { title: string; about: string }> = {
+  management: { title: "Management report", about: "Every report for the month in one pack, with the headline figures first" },
   "payroll-summary": { title: "Payroll summary", about: "Every pay run in the month with totals" },
   "whats-due": { title: "What is due", about: "PAYE, NAPSA, NHIMA and SDL to pay by the 10th" },
   "paye-return": { title: "PAYE return", about: "For ZRA, one line per employee" },
@@ -2681,7 +2685,59 @@ function buildTable(s: State, spec: ReportSpec): ReportTable | null {
   return null;
 }
 
+const prevMonthOf = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
+};
+
+/** Every report for a month in one pack: headline figures, departments, runs, returns. */
+function buildPack(s: State, month: string): ManagementPack {
+  const runs: PackRun[] = s.runs
+    .filter((r) => s.payslips.some((p) => p.runId === r.id && p.taxMonth === month))
+    .sort((a, b) => (a.payDate < b.payDate ? -1 : a.payDate > b.payDate ? 1 : a.createdAt - b.createdAt))
+    .map((r) => ({
+      run: reportRun(r),
+      lines: s.payslips
+        .filter((p) => p.runId === r.id && p.taxMonth === month)
+        .map((p) => {
+          const w = s.workers.find((x) => x.id === p.workerId)!;
+          return {
+            name: name(w),
+            nrc: w.nrc,
+            department: w.department,
+            type: w.type,
+            paidTo: payMethodLabel(p.payMethod),
+            account:
+              p.payMethod === "bank" ? [w.bankName, w.accountNumber].filter(Boolean).join(" ") : w.msisdn ? formatMsisdn(w.msisdn) : null,
+            result: p.result,
+          };
+        })
+        .sort((x, y) => x.name.localeCompare(y.name)),
+    }));
+  const before = prevMonthOf(month);
+  const prev = s.payslips.filter((p) => p.taxMonth === before);
+  const rows = returnRows(s, month).map((r) => ({ ...r, nrc: r.nrc?.startsWith("id:") ? null : r.nrc }));
+  return managementPack({
+    business: reportBusiness(s),
+    month,
+    monthLabel: monthName(month),
+    due: longDate(statutorySummary(month, rows).dueDate),
+    runs,
+    returnRows: rows,
+    previous: prev.length
+      ? {
+          monthLabel: monthName(before),
+          gross: prev.reduce((a, p) => a + p.result.gross, 0),
+          employerCost: prev.reduce((a, p) => a + p.result.employerCost, 0),
+          people: new Set(prev.map((p) => p.workerId)).size,
+        }
+      : undefined,
+  });
+}
+
 async function buildPdf(s: State, spec: ReportSpec): Promise<{ filename: string; bytes: Uint8Array } | null> {
+  if (spec.kind === "management")
+    return { filename: `management-report-${spec.month}.pdf`, bytes: await managementPdf(buildPack(s, spec.month!), longDate(todayZM())) };
   if (spec.kind === "payslips") {
     const run = s.runs.find((r) => r.id === spec.runId);
     if (!run || run.status === "draft") return null;
@@ -2693,6 +2749,7 @@ async function buildPdf(s: State, spec: ReportSpec): Promise<{ filename: string;
 }
 
 const specFile = (s: State, spec: ReportSpec) => {
+  if (spec.kind === "management") return `management-report-${spec.month}.pdf`;
   if (spec.kind === "payslips") {
     const run = s.runs.find((r) => r.id === spec.runId);
     return `payslips-${run?.reference.toLowerCase() ?? "run"}.pdf`;
@@ -2856,6 +2913,77 @@ function ReportRow({ ctx, spec, disabled, onPrint }: { ctx: Ctx; spec: ReportSpe
   );
 }
 
+function ManagementCard({ ctx, month, onPrint }: { ctx: Ctx; month: string; onPrint: () => void }) {
+  const { s, update } = ctx;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const mail = useForm((fd) => {
+    const to = String(fd.get("to") ?? "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new PayrollError("Enter a valid email address");
+    update((st) => emailReportsTo(st, to, [{ kind: "management", month }], "manual"));
+    return `Added to the outbox for ${to}. In the test drive nothing is really sent.`;
+  });
+  const pdf = async () => {
+    setBusy(true);
+    const f = await buildPdf(s, { kind: "management", month });
+    setBusy(false);
+    if (f && (await savePdf(f.filename, f.bytes)) === "saved") setMsg(`Saved ${f.filename}.`);
+  };
+  return (
+    <section className="glass rise mb-4 rounded-3xl p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <span className="icon-chip sun h-12 w-12 shrink-0 rounded-2xl" aria-hidden="true">
+            <Icon d={ICONS.chart} className="h-6 w-6" />
+          </span>
+          <div>
+            <h2 className="text-lg font-extrabold">Management report · {monthName(month)}</h2>
+            <p className="text-sm text-muted">
+              Every report for the month in one pack: headline figures, cost by department, payroll, payments, returns and what is due.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button onClick={onPrint}>
+            <Icon d={ICONS.print} />
+            Print
+          </Button>
+          <Button variant="dark" onClick={pdf} disabled={busy}>
+            <Icon d={ICONS.download} />
+            {busy ? "Making PDF…" : "PDF"}
+          </Button>
+        </div>
+      </div>
+      <details className="mt-2">
+        <summary className="cursor-pointer list-none text-xs font-bold text-brand-dark">
+          <span className="inline-flex items-center gap-1">
+            <Icon d={ICONS.mail} className="h-3.5 w-3.5" /> Email this report
+          </span>
+        </summary>
+        <form onSubmit={mail.onSubmit} className="mt-2 flex max-w-md gap-2">
+          <Input
+            name="to"
+            type="email"
+            required
+            defaultValue={s.business.reportsEmail ?? ""}
+            placeholder="name@example.co.zm"
+            aria-label="Email address"
+          />
+          <Button type="submit" className="shrink-0">
+            Send
+          </Button>
+        </form>
+        {mail.msg}
+      </details>
+      {msg && (
+        <div className="mt-2">
+          <Notice kind="ok">{msg}</Notice>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Reports({ ctx, month: m, runId }: { ctx: Ctx; month?: string; runId?: string }) {
   const { s, go, update } = ctx;
   const month = m ?? dueMonthFor(todayZM());
@@ -2888,6 +3016,7 @@ function Reports({ ctx, month: m, runId }: { ctx: Ctx; month?: string; runId?: s
         title="Reports"
         sub="Every report in one place. Save it as a PDF, print it, open it in Excel or email it."
       />
+      <ManagementCard ctx={ctx} month={month} onPrint={() => go({ name: "print", spec: { kind: "management", month }, back })} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="Monthly reports"
@@ -3023,7 +3152,8 @@ function Reports({ ctx, month: m, runId }: { ctx: Ctx; month?: string; runId?: s
 /** A report laid out for paper, with the print dialog opened for you where the preview allows it. */
 function PrintView({ ctx, spec, back }: { ctx: Ctx; spec: ReportSpec; back: View }) {
   const { s, go } = ctx;
-  const t = buildTable(s, spec);
+  const pack = spec.kind === "management" ? buildPack(s, spec.month!) : null;
+  const t = pack ? null : buildTable(s, spec);
   const [blocked, setBlocked] = useState(false);
   const print = async () => setBlocked(!(await tryPrint()));
   useEffect(() => {
@@ -3031,7 +3161,7 @@ function PrintView({ ctx, spec, back }: { ctx: Ctx; spec: ReportSpec; back: View
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (!t) return <Empty title="Nothing to print" />;
+  if (!t && !pack) return <Empty title="Nothing to print" />;
   return (
     <>
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -3050,7 +3180,7 @@ function PrintView({ ctx, spec, back }: { ctx: Ctx; spec: ReportSpec; back: View
           </Notice>
         </div>
       )}
-      <ReportSheet t={t} />
+      {pack ? <ManagementSheet pack={pack} prepared={longDate(todayZM())} /> : <ReportSheet t={t!} />}
     </>
   );
 }

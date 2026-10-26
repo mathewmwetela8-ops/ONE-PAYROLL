@@ -4,7 +4,9 @@ import { db } from "@/db";
 import { payRuns, payslips, workers, type Business } from "@/db/schema";
 import { formatK, formatMsisdn, normalizeMsisdn, remittanceDue, rulesFor, statutorySummary } from "@/engine";
 import { payslipsPdf } from "@/pdf/payslip";
+import { managementPdf } from "@/pdf/management";
 import { reportPdf } from "@/pdf/report";
+import { managementPack, type ManagementPack, type PackRun } from "@/reports/management";
 import {
   napsaReturn,
   nhimaReturn,
@@ -20,17 +22,18 @@ import {
   type ReportTable,
 } from "@/reports/build";
 import { CHANNEL_LABEL, sendAndLog, type Attachment, type Channel } from "./delivery";
-import { longDate, monthName, payMethodLabel } from "./format";
+import { longDate, monthName, payMethodLabel, todayZM } from "./format";
 import { payPeriod, payslipDoc } from "./payslip-doc";
 import { returnRows } from "./returns";
 import { payslipMessage } from "./share";
 
 export const MONTH_REPORTS = ["payroll-summary", "whats-due", "paye-return", "napsa-return", "nhima-return"] as const;
 export const RUN_REPORTS = ["payroll-register", "payment-list", "payslips"] as const;
-export type ReportKind = (typeof MONTH_REPORTS)[number] | (typeof RUN_REPORTS)[number];
+export type ReportKind = (typeof MONTH_REPORTS)[number] | (typeof RUN_REPORTS)[number] | "management";
 export type ReportSpec = { kind: ReportKind; month?: string; runId?: string };
 
 export const REPORT_INFO: Record<ReportKind, { title: string; about: string }> = {
+  management: { title: "Management report", about: "Every report for the month in one pack, with the headline figures first" },
   "payroll-summary": { title: "Payroll summary", about: "Every pay run in the month with totals" },
   "whats-due": { title: "What is due", about: "PAYE, NAPSA, NHIMA and SDL to pay by the 10th" },
   "paye-return": { title: "PAYE return", about: "For ZRA, one line per employee" },
@@ -44,7 +47,7 @@ export const REPORT_INFO: Record<ReportKind, { title: string; about: string }> =
 export function parseSpec(p: URLSearchParams | Record<string, string | undefined>): ReportSpec | null {
   const get = (k: string) => (p instanceof URLSearchParams ? p.get(k) : p[k]) ?? undefined;
   const kind = get("kind") as ReportKind | undefined;
-  if (kind && (MONTH_REPORTS as readonly string[]).includes(kind)) {
+  if (kind && (kind === "management" || (MONTH_REPORTS as readonly string[]).includes(kind))) {
     const month = get("month");
     return month && /^\d{4}-\d{2}$/.test(month) ? { kind, month } : null;
   }
@@ -136,10 +139,72 @@ export async function buildTable(business: Business, spec: ReportSpec): Promise<
   return null;
 }
 
+const prevMonth = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
+};
+
+/** Every report for a month in one pack: headline figures, departments, runs, returns. */
+export async function buildManagementPack(business: Business, month: string): Promise<ManagementPack> {
+  const b = reportBusiness(business);
+  const rows = await db
+    .select({ slip: payslips, run: payRuns, worker: workers })
+    .from(payslips)
+    .innerJoin(payRuns, eq(payRuns.id, payslips.runId))
+    .innerJoin(workers, eq(workers.id, payslips.workerId))
+    .where(and(eq(payslips.businessId, business.id), eq(payslips.taxMonth, month)))
+    .orderBy(asc(payRuns.payDate), asc(payRuns.createdAt), asc(workers.firstName), asc(workers.lastName));
+  const runs = new Map<string, PackRun>();
+  for (const { slip, run, worker } of rows) {
+    if (!runs.has(run.id)) runs.set(run.id, { run: reportRun(run), lines: [] });
+    runs.get(run.id)!.lines.push({
+      name: `${worker.firstName} ${worker.lastName}`,
+      nrc: worker.nrc,
+      department: worker.department,
+      type: worker.type,
+      paidTo: payMethodLabel(slip.payMethod),
+      account: account(worker, slip.payMethod),
+      result: slip.result,
+    });
+  }
+  const before = prevMonth(month);
+  const prev = await db
+    .select({ result: payslips.result, workerId: payslips.workerId })
+    .from(payslips)
+    .where(and(eq(payslips.businessId, business.id), eq(payslips.taxMonth, before)));
+  const statRows = (await returnRows(business.id, month)).map((r) => ({ ...r, nrc: r.nrc?.startsWith("id:") ? null : r.nrc }));
+  return managementPack({
+    business: b,
+    month,
+    monthLabel: monthName(month),
+    due: longDate(remittanceDue(month, rulesFor(`${month}-01`).remitByDay)),
+    runs: [...runs.values()],
+    returnRows: statRows,
+    previous: prev.length
+      ? {
+          monthLabel: monthName(before),
+          gross: prev.reduce((a, p) => a + p.result.gross, 0),
+          employerCost: prev.reduce((a, p) => a + p.result.employerCost, 0),
+          people: new Set(prev.map((p) => p.workerId)).size,
+        }
+      : undefined,
+  });
+}
+
 export type ReportFile = { filename: string; bytes: Uint8Array; contentType: string; title: string };
 
 /** The report as a PDF (or CSV for Excel). Payslips are PDF only, and only once the run is approved. */
 export async function buildFile(business: Business, spec: ReportSpec, format: "pdf" | "csv" = "pdf"): Promise<ReportFile | null> {
+  if (spec.kind === "management") {
+    if (format !== "pdf") return null;
+    const pack = await buildManagementPack(business, spec.month!);
+    return {
+      filename: `management-report-${spec.month}.pdf`,
+      bytes: await managementPdf(pack, longDate(todayZM())),
+      contentType: "application/pdf",
+      title: `Management report, ${pack.monthLabel}`,
+    };
+  }
   if (spec.kind === "payslips") {
     const data = await runRows(business.id, spec.runId!);
     if (!data || data.run.status === "draft" || format !== "pdf") return null;
