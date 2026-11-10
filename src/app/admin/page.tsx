@@ -1,7 +1,7 @@
 import { count, desc, eq, gte, sql } from "drizzle-orm";
 import Link from "next/link";
 import { db } from "@/db";
-import { adminAudit, businesses, payRuns, users, workers } from "@/db/schema";
+import { adminAudit, businesses, payRuns, supportTickets, users, workers } from "@/db/schema";
 import { Badge, ButtonLink, Card, PageHeader, Stat } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { getPlatformSettings } from "@/lib/platform";
@@ -15,7 +15,7 @@ export default async function AdminHome() {
   const weekAgo = fromNow(-7);
   const soon = fromNow(7).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const [[c], [u], [w], [r], byPlan, ending, activity, settings] = await Promise.all([
+  const [[c], [u], [w], [r], byPlan, ending, activity, settings, [tk]] = await Promise.all([
     db
       .select({
         all: count(),
@@ -27,7 +27,7 @@ export default async function AdminHome() {
       .select({
         all: count(),
         locked: sql<number>`count(*) filter (where ${users.lockedUntil} > now())`.mapWith(Number),
-        waiting: sql<number>`count(*) filter (where ${users.mustSetPassword})`.mapWith(Number),
+        waiting: sql<number>`count(*) filter (where ${users.mustSetPassword} or ${users.mustChangePassword})`.mapWith(Number),
       })
       .from(users),
     db.select({ all: count() }).from(workers).where(eq(workers.active, true)),
@@ -47,6 +47,12 @@ export default async function AdminHome() {
       .orderBy(desc(adminAudit.at))
       .limit(12),
     getPlatformSettings(),
+    db
+      .select({
+        open: sql<number>`count(*) filter (where ${supportTickets.status} = 'open')`.mapWith(Number),
+        urgent: sql<number>`count(*) filter (where ${supportTickets.status} = 'open' and ${supportTickets.urgent})`.mapWith(Number),
+      })
+      .from(supportTickets),
   ]);
 
   return (
@@ -60,6 +66,11 @@ export default async function AdminHome() {
         <p className="mb-4 rounded-2xl bg-sun/40 px-4 py-3 text-sm font-bold">
           Maintenance mode is on. Customers see the maintenance page. <Link href="/admin/settings" className="underline">Turn it off</Link>
         </p>
+      )}
+      {tk.open > 0 && (
+        <Link href="/admin/support" className="mb-4 block rounded-2xl bg-sun/40 px-4 py-3 text-sm font-bold">
+          {tk.open} support request{tk.open === 1 ? "" : "s"} waiting for a reply{tk.urgent ? `, ${tk.urgent} urgent` : ""} →
+        </Link>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Companies" value={c.all} sub={`${c.newWeek} new this week${c.suspended ? ` · ${c.suspended} paused` : ""}`} />

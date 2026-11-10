@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, businesses, memberships, sessions, users } from "@/db/schema";
-import { addPerson, describeResults, type Role } from "@/lib/accounts";
+import { addPerson, describeResults, issueTempPassword, ROLE_LABEL, type Role, welcomeMessage } from "@/lib/accounts";
 import { hashSecret, requireBusiness, requireOwner, revokeSessions, verifySecret } from "@/lib/auth";
 import { adminLog } from "@/lib/platform";
 import { passwordProblem } from "@/lib/security/password";
@@ -101,10 +101,41 @@ export async function invitePerson(_: ActionState, fd: FormData) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email address" };
     const role = str(fd, "role") as Role;
     if (!["owner", "admin", "viewer"].includes(role)) return { error: "Choose what they can do" };
-    const r = await addPerson({ businessId: business.id, name: str(fd, "name"), email, phone: opt(fd, "phone"), role, by: user, sms: true });
-    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "invite", entity: "membership", entityId: r.user.id, detail: { email, role } });
+    const access = str(fd, "access") === "link" ? "link" : "temp";
+    const r = await addPerson({ businessId: business.id, name: str(fd, "name"), email, phone: opt(fd, "phone"), role, by: user, sms: fd.get("sms") === "on", access });
+    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "invite", entity: "membership", entityId: r.user.id, detail: { email, role, access } });
     revalidatePath("/app/settings");
+    if (r.welcome) return { ok: `${r.user.name} added as ${ROLE_LABEL[role]}.`, welcome: r.welcome };
     return { ok: `${r.user.name} added. ${describeResults(r.results)}.${r.results.every((x) => x.status !== "sent") && r.link ? ` Share this one-time link with them: ${r.link}` : ""}` };
+  });
+}
+
+/** A team member forgot their password: the owner makes them a new temporary one to send on WhatsApp. */
+export async function resetTeamPassword(userId: string, _: ActionState) {
+  return safe(async () => {
+    const { business, user } = await requireOwner();
+    if (userId === user.id) return { error: "Use Change password for your own" };
+    const rows = await db.select({ businessId: memberships.businessId }).from(memberships).where(eq(memberships.userId, userId));
+    if (!rows.some((r) => r.businessId === business.id)) return { error: "They are not on your team" };
+    const [u] = await db.select().from(users).where(eq(users.id, userId));
+    if (!u || u.platformRole !== "none" || rows.length > 1)
+      return { error: "This person also uses OnePayroll elsewhere. Ask them to use “Forgot password”, or contact One Digital." };
+    const password = await issueTempPassword(u.id);
+    await revokeSessions(u.id);
+    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "temp_password", entity: "user", entityId: u.id });
+    return { ok: `New temporary password for ${u.name}.`, welcome: await welcomeMessage({ name: u.name, email: u.email, password, businessName: business.name, phone: u.phone }) };
+  });
+}
+
+/** The owner decides whether One Digital support may open the company (read-only) to help. */
+export async function saveSupportAccess(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const { business, user } = await requireOwner();
+    const on = fd.get("supportAccess") === "on";
+    await db.update(businesses).set({ supportAccess: on }).where(eq(businesses.id, business.id));
+    await db.insert(auditLog).values({ businessId: business.id, userId: user.id, action: "update", entity: "support_access", detail: { on } });
+    revalidatePath("/app/settings");
+    return { ok: on ? "One Digital support can view your account to help you" : "Support viewing is off" };
   });
 }
 

@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, PageHeader, Select } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/accounts";
 import { requireStaff } from "@/lib/auth";
-import { resetUserTotp, sendUserLink, setStaffRole, setUserDisabled, signOutUser, unlockUser } from "../../actions";
+import { newTempPassword, resetUserTotp, sendUserLink, setStaffRole, setUserDisabled, signOutUser, unlockUser } from "../../actions";
 import { actionLabel, ago, when } from "../../format";
 import { UserBadges } from "../badges";
 
@@ -128,6 +128,13 @@ export default async function Person({ params }: { params: Promise<{ id: string 
                   {u.mustSetPassword ? "Send the invitation again" : "Send a password reset link"}
                 </SubmitButton>
               </ActionForm>
+              {u.platformRole === "none" && (
+                <ActionForm action={newTempPassword.bind(null, id)}>
+                  <SubmitButton variant="sun" className={small} pendingText="Making…">
+                    Make a new temporary password
+                  </SubmitButton>
+                </ActionForm>
+              )}
               {locked && (
                 <ActionForm action={unlockUser.bind(null, id)}>
                   <SubmitButton variant="dark" className={small}>

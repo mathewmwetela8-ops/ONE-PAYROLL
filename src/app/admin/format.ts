@@ -45,6 +45,12 @@ const ACTIONS: Record<string, string> = {
   totp_failed: "Wrong two-step code",
   invite_accepted: "Invitation accepted",
   password_reset: "Password reset from a link",
+  temp_password_issued: "Temporary password made",
+  temp_password_used: "Logged in with a temporary password",
+  support_view: "Opened by support (view only)",
+  ticket_reply: "Support replied",
+  ticket_note: "Support note added",
+  ticket_status: "Support ticket status changed",
 };
 export const actionLabel = (a: string) => ACTIONS[a] ?? a.replaceAll("_", " ");
 

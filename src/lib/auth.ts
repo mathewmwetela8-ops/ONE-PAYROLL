@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
@@ -85,24 +85,47 @@ export const getSession = cache(async () => {
   return s?.verified ? s : null;
 });
 
+/** Open a customer's company in read-only support view (staff), or leave it. */
+export async function setSessionBusiness(businessId: string | null) {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (token) await db.update(sessions).set({ businessId }).where(eq(sessions.tokenHash, sha256(token)));
+}
+
 /** The signed-in user and the business they are working in, or a redirect. */
 export const requireBusiness = cache(async () => {
   const s = await getSession();
   if (!s) redirect("/login");
+  if (s.user.mustChangePassword) redirect("/welcome");
   if (!s.businessId) redirect(isStaff(s.user) ? "/admin" : "/onboarding");
   const [row] = await db
     .select({ business: businesses, membership: memberships })
     .from(memberships)
     .innerJoin(businesses, eq(businesses.id, memberships.businessId))
     .where(and(eq(memberships.userId, s.user.id), eq(memberships.businessId, s.businessId)));
-  if (!row) redirect("/onboarding");
+  if (!row) {
+    if (isStaff(s.user) && s.user.totpEnabled) return supportView(s.user, s.businessId);
+    redirect("/onboarding");
+  }
   const settings = await getPlatformSettings();
   if (settings.maintenance.on && !isStaff(s.user)) redirect("/maintenance");
   if (row.business.status === "suspended") redirect("/account-paused");
   if (row.business.plan === "trial" && row.business.trialEndsAt && row.business.trialEndsAt < new Date().toISOString().slice(0, 10))
     redirect("/account-paused");
-  return { user: s.user, business: row.business, membership: row.membership };
+  return { user: s.user, business: row.business, membership: row.membership, support: false as boolean };
 });
+
+/**
+ * One Digital support looking at a customer's company to help them. Read-only: they get "view only"
+ * rights, and any attempt to save something (a server action) is refused here, whatever the page.
+ */
+async function supportView(user: User, businessId: string) {
+  const [business] = await db.select().from(businesses).where(eq(businesses.id, businessId));
+  if (!business) redirect("/admin");
+  if (!business.supportAccess) redirect(`/admin/companies/${business.id}?noaccess=1`);
+  if ((await headers()).get("next-action")) throw new Error("Support view is read-only. Ask the customer to make the change, or use the admin panel.");
+  const membership = { userId: user.id, businessId, role: "viewer" as const, approvalPinHash: null, createdAt: new Date() };
+  return { user, business, membership, support: true as boolean };
+}
 
 export async function requireWriter() {
   const ctx = await requireBusiness();

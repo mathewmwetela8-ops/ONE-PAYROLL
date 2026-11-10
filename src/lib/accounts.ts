@@ -8,6 +8,7 @@ import { CHANNEL_LABEL, deliver, type Channel, type Outcome } from "./delivery";
 import { adminLog } from "./platform";
 import { limitsFor, TRIAL_DAYS, type PlanId } from "./plans";
 import { randomToken } from "./security/crypto";
+import { makeTempPassword, TEMP_PASSWORD_DAYS, tempPasswordExpiry } from "./security/temp-password";
 import { baseUrl } from "./share";
 
 export type Role = "owner" | "admin" | "viewer";
@@ -53,6 +54,28 @@ export async function sendAccountEmail(o: {
   return { link, results };
 }
 
+/** What One Digital (or an owner) sends a new person themselves, on WhatsApp or SMS: link, login and temporary password. */
+export type Welcome = { name: string; email: string; password: string | null; loginUrl: string; phone: string | null; message: string };
+
+export async function welcomeMessage(o: { name: string; email: string; password: string | null; businessName: string; phone?: string | null }): Promise<Welcome> {
+  const loginUrl = `${await baseUrl()}/login`;
+  const first = o.name.split(" ")[0];
+  const message = o.password
+    ? `Hello ${first}, your OnePayroll account for ${o.businessName} is ready.\n\n1. Open ${loginUrl}\n2. Email: ${o.email}\n3. Temporary password: ${o.password}\n\nYou'll choose your own password straight away. The temporary one works for ${TEMP_PASSWORD_DAYS} days.\nTip: on your phone, tap "Install app" to put OnePayroll on your home screen.\n\nOnePayroll by One Digital`
+    : `Hello ${first}, you now have access to ${o.businessName} on OnePayroll. Log in at ${loginUrl} with ${o.email} and your usual password.\n\nOnePayroll by One Digital`;
+  return { name: o.name, email: o.email, password: o.password, loginUrl, phone: o.phone ? (normalizeMsisdn(o.phone) ?? o.phone) : null, message };
+}
+
+/** Give a person a fresh temporary password (they must change it at first login). Returns it once. */
+export async function issueTempPassword(userId: string) {
+  const password = makeTempPassword();
+  await db
+    .update(users)
+    .set({ passwordHash: await hashSecret(password), mustSetPassword: false, mustChangePassword: true, tempPasswordExpiresAt: tempPasswordExpiry(), failedLogins: 0, lockedUntil: null })
+    .where(eq(users.id, userId));
+  return password;
+}
+
 export const describeResults = (r: SendResult[]) =>
   r
     .map((x) =>
@@ -78,7 +101,10 @@ export async function addPerson(o: {
   role: Role;
   by: { id: string; name: string };
   sms?: boolean;
+  /** link: email a one-time set-password link. temp: make a temporary password to share yourself (WhatsApp/SMS). */
+  access?: "link" | "temp";
 }) {
+  const access = o.access ?? "link";
   const email = o.email.trim().toLowerCase();
   const [biz] = await db.select().from(businesses).where(eq(businesses.id, o.businessId));
   if (!biz) throw new Error("Company not found");
@@ -108,8 +134,13 @@ export async function addPerson(o: {
   if (already) throw new Error(`${email} already has access to ${biz.name}`);
   await db.insert(memberships).values({ userId: u.id, businessId: o.businessId, role: o.role });
 
-  let sent: { link: string | null; results: SendResult[] } = { link: null, results: [] };
-  if (isNew || u.mustSetPassword) {
+  let sent: { link: string | null; results: SendResult[]; welcome?: Welcome } = { link: null, results: [] };
+  const firstTime = isNew || u.mustSetPassword || u.mustChangePassword;
+  if (access === "temp") {
+    // Someone who already uses OnePayroll keeps their password; everyone else gets a temporary one.
+    const password = firstTime ? await issueTempPassword(u.id) : null;
+    sent.welcome = await welcomeMessage({ name: u.name, email: u.email, password, businessName: biz.name, phone: o.phone ?? u.phone });
+  } else if (firstTime) {
     const token = await createUserToken(u.id, "invite", o.by.id);
     sent = await sendAccountEmail({ user: u, kind: "invite", token, businessName: biz.name, invitedBy: o.by.name, sms: o.sms });
   } else {
@@ -122,7 +153,7 @@ export async function addPerson(o: {
     });
     sent.results.push({ channel: "email", status: r.status, error: r.error });
   }
-  await adminLog("person_added", { actorId: o.by.id, businessId: o.businessId, targetUserId: u.id, detail: { role: o.role, isNew } });
+  await adminLog("person_added", { actorId: o.by.id, businessId: o.businessId, targetUserId: u.id, detail: { role: o.role, isNew, access } });
   return { user: u, isNew, ...sent };
 }
 
@@ -132,6 +163,7 @@ export async function createCompany(o: {
   owner: { name: string; email: string; phone?: string | null };
   by: { id: string; name: string };
   sms?: boolean;
+  access?: "link" | "temp";
 }) {
   const { company: c } = o;
   const [b] = await db
@@ -151,7 +183,7 @@ export async function createCompany(o: {
     .returning();
   await adminLog("company_created", { actorId: o.by.id, businessId: b.id, detail: { name: b.name, plan: b.plan } });
   try {
-    const person = await addPerson({ businessId: b.id, ...o.owner, role: "owner", by: o.by, sms: o.sms });
+    const person = await addPerson({ businessId: b.id, ...o.owner, role: "owner", by: o.by, sms: o.sms, access: o.access });
     return { business: b, ...person };
   } catch (e) {
     // Keep it all-or-nothing: no company without its owner.

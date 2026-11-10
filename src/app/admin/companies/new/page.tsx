@@ -3,6 +3,7 @@ import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireStaff } from "@/lib/auth";
 import { channelSetup } from "@/lib/delivery";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { AccessChoice } from "@/components/access-choice";
 import { createCompanyAction } from "../../actions";
 
 export const metadata = { title: "New company" };
@@ -12,7 +13,7 @@ export default async function NewCompany() {
   const setup = channelSetup();
   return (
     <>
-      <PageHeader title="New company" sub="For a customer who has bought OnePayroll. The owner gets a link to set their own password." />
+      <PageHeader title="New company" sub="For a customer who has bought OnePayroll. You get a link and temporary password to send the owner on WhatsApp." />
       <Card className="max-w-3xl">
         <ActionForm action={createCompanyAction} className="space-y-5">
           <fieldset className="grid gap-3 sm:grid-cols-2">
@@ -60,23 +61,15 @@ export default async function NewCompany() {
             <Field label="Owner's email" hint="This is their username.">
               <Input name="ownerEmail" type="email" required autoComplete="off" />
             </Field>
-            <Field label="Owner's phone" hint="For the login link by SMS, e.g. 0971234567.">
+            <Field label="Owner's phone" hint="For WhatsApp or SMS, e.g. 0971234567.">
               <Input name="ownerPhone" type="tel" />
             </Field>
-            <label className="flex items-center gap-2 self-end pb-3 text-sm font-semibold">
-              <input type="checkbox" name="sms" defaultChecked={setup.sms.ready} className="h-5 w-5 accent-brand" />
-              Also send the link by SMS
-            </label>
+            <AccessChoice smsReady={setup.sms.ready} />
           </fieldset>
           <Field label="Notes for One Digital" hint="Only staff see this: invoice number, sales contact, anything useful.">
             <textarea name="adminNotes" rows={3} className="block w-full rounded-xl border border-line bg-white p-3 text-base outline-none focus:border-brand" />
           </Field>
-          {!setup.email.ready && (
-            <p className="rounded-xl bg-sun/30 px-3 py-2 text-sm">
-              Email isn&apos;t set up on this server yet, so you&apos;ll get the owner&apos;s one-time link to share yourself.
-            </p>
-          )}
-          <SubmitButton pendingText="Creating…">Create company and send login</SubmitButton>
+          <SubmitButton pendingText="Creating…">Create company and owner login</SubmitButton>
         </ActionForm>
       </Card>
     </>

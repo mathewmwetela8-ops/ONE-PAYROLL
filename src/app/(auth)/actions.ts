@@ -95,6 +95,8 @@ export async function login(_: ActionState, fd: FormData) {
     }
     if (u.disabled) return { error: "This account has been switched off. Contact your administrator." };
     if (u.mustSetPassword) return { error: "Finish setting up your account with the link we sent you first, or reset your password." };
+    if (u.mustChangePassword && u.tempPasswordExpiresAt && u.tempPasswordExpiresAt < new Date())
+      return { error: "This temporary password has expired. Ask One Digital, or your company owner, for a new one." };
 
     await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, u.id));
     const staff = u.platformRole !== "none";
@@ -104,6 +106,10 @@ export async function login(_: ActionState, fd: FormData) {
     if (staff) {
       await adminLog("staff_login", { actorId: u.id });
       redirect(u.totpEnabled ? "/login/verify" : "/setup-2fa");
+    }
+    if (u.mustChangePassword) {
+      await adminLog("temp_password_used", { targetUserId: u.id });
+      redirect("/welcome");
     }
     const next = safeNext(str(fd, "next"));
     redirect(next || (m ? "/app" : "/onboarding"));
@@ -158,7 +164,7 @@ export async function setPassword(token: string, _: ActionState, fd: FormData) {
     const u = found.user;
     await db
       .update(users)
-      .set({ passwordHash: await hashSecret(pw), mustSetPassword: false, failedLogins: 0, lockedUntil: null, passwordChangedAt: new Date() })
+      .set({ passwordHash: await hashSecret(pw), mustSetPassword: false, mustChangePassword: false, tempPasswordExpiresAt: null, failedLogins: 0, lockedUntil: null, passwordChangedAt: new Date() })
       .where(eq(users.id, u.id));
     await useUserToken(token);
     await revokeSessions(u.id);
@@ -168,6 +174,29 @@ export async function setPassword(token: string, _: ActionState, fd: FormData) {
     const [m] = await db.select().from(memberships).where(eq(memberships.userId, u.id)).limit(1);
     await startSession(u, m?.businessId ?? null);
     redirect(m ? "/app" : "/onboarding");
+  });
+}
+
+/** First login with a temporary password: the person chooses their own before anything opens. */
+export async function chooseOwnPassword(_: ActionState, fd: FormData) {
+  return safe(async () => {
+    const s = await getSession();
+    if (!s) redirect("/login");
+    const u = s.user;
+    if (!u.mustChangePassword) redirect("/app");
+    const pw = str(fd, "password");
+    if (pw !== str(fd, "confirm")) return { error: "The two passwords are different" };
+    if (await verifySecret(pw, u.passwordHash)) return { error: "Choose a new password, not the temporary one" };
+    const problem = passwordProblem(pw, u);
+    if (problem) return { error: problem };
+    await db
+      .update(users)
+      .set({ passwordHash: await hashSecret(pw), mustChangePassword: false, tempPasswordExpiresAt: null, passwordChangedAt: new Date() })
+      .where(eq(users.id, u.id));
+    await revokeSessions(u.id, true);
+    await adminLog("invite_accepted", { targetUserId: u.id, detail: { via: "temp_password" } });
+    const [m] = await db.select().from(memberships).where(eq(memberships.userId, u.id)).limit(1);
+    redirect(m ? "/app?welcome=1" : "/onboarding");
   });
 }
 

@@ -6,10 +6,11 @@ import { requireBusiness } from "@/lib/auth";
 import { unreadReleases } from "@/lib/releases";
 import { logout } from "../(auth)/actions";
 import { dismissUpdates } from "./updates/actions";
+import { exitSupportView } from "../admin/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { business, user } = await requireBusiness();
-  const news = await unreadReleases(business.id, user.id);
+  const { business, user, support } = await requireBusiness();
+  const news = support ? [] : await unreadReleases(business.id, user.id);
   return (
     <div className="flex min-h-screen flex-col">
       <header className="no-print hero sticky top-0 z-20">
@@ -27,6 +28,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="hidden max-w-40 truncate sm:inline">{business.name}</span>
               <span className="sm:hidden">Settings</span>
             </Link>
+            <Link href="/app/help" className="whitespace-nowrap rounded-lg px-2 py-1 text-sm font-bold text-forest hover:bg-white/30" title="Report a problem or ask One Digital">
+              Help
+            </Link>
             <form action={logout}>
               <button className="whitespace-nowrap rounded-lg px-2 py-1 text-sm font-bold text-forest hover:bg-white/30">Log out</button>
             </form>
@@ -34,6 +38,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <div className="h-1.5 bg-gradient-to-r from-sun via-[#ffe07a] to-sun" />
       </header>
+      {support && (
+        <div className="no-print sticky top-16 z-20 flex flex-wrap items-center justify-center gap-3 bg-forest px-4 py-2 text-sm text-white">
+          <span>
+            <b>Support view</b> · {business.name} · read-only, and logged in their activity
+          </span>
+          <form action={exitSupportView}>
+            <button className="rounded-lg bg-sun px-3 py-1 text-xs font-extrabold text-forest">Back to admin</button>
+          </form>
+        </div>
+      )}
       {news.length > 0 && (
         <div className="no-print mx-auto mt-4 w-full max-w-6xl px-4">
           <div className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { payRuns, registerEntries, workers } from "@/db/schema";
+import { memberships, payRuns, registerEntries, workers } from "@/db/schema";
+import { InstallCard } from "@/components/pwa";
 import { HeroIllustration } from "@/components/illus";
 import { Badge, ButtonLink, Card, ICONS, Icon, Money, Stat } from "@/components/ui";
 import { monthEnd } from "@/engine";
@@ -12,7 +13,7 @@ import { monthSummary } from "@/lib/returns";
 export const metadata = { title: "Home" };
 
 export default async function Dashboard() {
-  const { business, user } = await requireBusiness();
+  const { business, user, membership, support } = await requireBusiness();
   const today = todayZM();
   const month = today.slice(0, 7);
   const [staff] = await db
@@ -31,6 +32,7 @@ export default async function Dashboard() {
     .select({ n: count() })
     .from(registerEntries)
     .where(and(eq(registerEntries.businessId, business.id), eq(registerEntries.date, today)));
+  const [team] = await db.select({ n: count() }).from(memberships).where(eq(memberships.businessId, business.id));
   const runs = await db.select().from(payRuns).where(eq(payRuns.businessId, business.id)).orderBy(desc(payRuns.payDate)).limit(5);
 
   const dueMonth =
@@ -50,7 +52,9 @@ export default async function Dashboard() {
       label: "Add your TPIN, NAPSA and NHIMA numbers",
       href: "/app/settings",
     },
-    { done: totalWorkers > 0, label: "Add your workers", href: "/app/workers/new" },
+    { done: !!membership.approvalPinHash || membership.role === "viewer", label: "Choose your approval PIN", href: "/app/settings" },
+    { done: totalWorkers > 0, label: "Add your workers (one by one, or import a spreadsheet)", href: "/app/workers" },
+    ...(membership.role === "owner" ? [{ done: team.n > 1, label: "Add your team: payroll officer, accountant (optional)", href: "/app/settings" }] : []),
     { done: runs.length > 0, label: "Run your first payroll", href: "/app/runs/new" },
   ];
 
@@ -115,6 +119,8 @@ export default async function Dashboard() {
           </ol>
         </Card>
       )}
+
+      {!support && <InstallCard className="mb-4" />}
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={<Icon d={ICONS.users} />} label="Staff" value={staff.n + contract.n} sub={`${contract.n} on contract`} />

@@ -9,6 +9,7 @@ export const metadata = { title: "Set up your business" };
 export default async function OnboardingPage() {
   const s = await getSession();
   if (!s) redirect("/login");
+  if (s.user.mustChangePassword) redirect("/welcome");
   return (
     <>
       <h1 className="text-2xl font-extrabold">Set up your business</h1>

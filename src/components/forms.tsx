@@ -3,8 +3,9 @@
 import { useActionState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { buttonClass, type ButtonVariant } from "./ui";
+import { WelcomeCard, type WelcomePack } from "./welcome-card";
 
-export type ActionState = { error?: string; ok?: string } | undefined;
+export type ActionState = { error?: string; ok?: string; welcome?: WelcomePack; next?: { href: string; label: string } } | undefined;
 type Action = (prev: ActionState, data: FormData) => Promise<ActionState>;
 
 export function SubmitButton({
@@ -41,6 +42,12 @@ export function ActionForm({ action, children, className }: { action: Action; ch
         <p role="status" className="mt-3 rounded-xl bg-brand/15 px-3 py-2 text-sm font-semibold text-brand-dark">
           {state.ok}
         </p>
+      )}
+      {state?.welcome && <WelcomeCard pack={state.welcome} />}
+      {state?.next && (
+        <a href={state.next.href} className="mt-3 inline-block text-sm font-bold text-brand-dark underline">
+          {state.next.label}
+        </a>
       )}
     </form>
   );

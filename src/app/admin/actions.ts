@@ -4,11 +4,11 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { businesses, memberships, releases, users } from "@/db/schema";
+import { auditLog, businesses, memberships, releases, users } from "@/db/schema";
 import type { ActionState } from "@/components/forms";
-import { addPerson, createCompany, describeResults, sendAccountEmail, type Role } from "@/lib/accounts";
+import { addPerson, createCompany, describeResults, issueTempPassword, sendAccountEmail, welcomeMessage, type Role } from "@/lib/accounts";
 import { opt, safe, str } from "@/lib/action";
-import { createUserToken, hashSecret, requireStaff, revokeSessions } from "@/lib/auth";
+import { createUserToken, hashSecret, requireStaff, revokeSessions, setSessionBusiness } from "@/lib/auth";
 import { adminLog, setPlatformSetting } from "@/lib/platform";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { randomToken } from "@/lib/security/crypto";
@@ -31,6 +31,7 @@ const plan = (fd: FormData) => {
   if (!(p in PLANS)) throw new Error("Choose a plan");
   return p;
 };
+const accessOf = (fd: FormData) => (str(fd, "access") === "link" ? "link" : "temp") as "link" | "temp";
 const linkNote = (link: string | null, results: { status: string }[]) =>
   link && !results.some((r) => r.status === "sent") ? ` Nothing could be sent yet, so share this one-time link with them yourself: ${link}` : "";
 
@@ -58,8 +59,11 @@ export async function createCompanyAction(_: ActionState, fd: FormData) {
       owner: { name: ownerName, email: email(fd, "ownerEmail"), phone: opt(fd, "ownerPhone") },
       by: user,
       sms: fd.get("sms") === "on",
+      access: accessOf(fd),
     });
     revalidatePath("/admin/companies");
+    if (r.welcome)
+      return { ok: `${r.business.name} is ready. Send the owner the login below, then open the company page to check on them.`, welcome: r.welcome, next: { href: `/admin/companies/${r.business.id}`, label: "Open the company page →" } };
     redirect(`/admin/companies/${r.business.id}?created=1&sent=${encodeURIComponent(describeResults(r.results))}${r.link && !r.results.some((x) => x.status === "sent") ? `&link=${encodeURIComponent(r.link)}` : ""}`);
   });
 }
@@ -105,8 +109,9 @@ export async function addCompanyUser(businessId: string, _: ActionState, fd: For
     if (!["owner", "admin", "viewer"].includes(role)) return { error: "Choose a role" };
     const name = str(fd, "name");
     if (name.length < 2) return { error: "Enter their name" };
-    const r = await addPerson({ businessId, name, email: email(fd, "email"), phone: opt(fd, "phone"), role, by: user, sms: fd.get("sms") === "on" });
+    const r = await addPerson({ businessId, name, email: email(fd, "email"), phone: opt(fd, "phone"), role, by: user, sms: fd.get("sms") === "on", access: accessOf(fd) });
     revalidatePath(`/admin/companies/${businessId}`);
+    if (r.welcome) return { ok: `${r.user.name} added.`, welcome: r.welcome };
     return { ok: `${r.user.name} added. ${describeResults(r.results)}.${linkNote(r.link, r.results)}` };
   });
 }
@@ -131,6 +136,24 @@ export async function removeCompanyUser(businessId: string, userId: string) {
   revalidatePath(`/admin/companies/${businessId}`);
 }
 
+/** Open a customer's company read-only to help them. Logged for One Digital and shown in the customer's activity. */
+export async function openSupportView(businessId: string) {
+  const { user } = await requireStaff();
+  const [b] = await db.select().from(businesses).where(eq(businesses.id, businessId));
+  if (!b) throw new Error("Company not found");
+  if (!b.supportAccess) redirect(`/admin/companies/${businessId}?noaccess=1`);
+  await setSessionBusiness(businessId);
+  await adminLog("support_view", { actorId: user.id, businessId });
+  await db.insert(auditLog).values({ businessId, userId: user.id, action: "support_view", entity: "business", entityId: businessId, detail: { by: `One Digital support (${user.name})` } });
+  redirect("/app");
+}
+
+export async function exitSupportView() {
+  await requireStaff();
+  await setSessionBusiness(null);
+  redirect("/admin");
+}
+
 // ---------- users ----------
 
 async function linkFor(userId: string, kind: "invite" | "reset", by: { id: string }) {
@@ -149,6 +172,20 @@ export async function sendUserLink(userId: string, _: ActionState) {
     if (!u) return { error: "User not found" };
     const r = await linkFor(userId, u.mustSetPassword ? "invite" : "reset", user);
     return { ok: `${u.mustSetPassword ? "New invitation" : "Password reset link"}: ${describeResults(r.results)}.${linkNote(r.link, r.results)}` };
+  });
+}
+
+export async function newTempPassword(userId: string, _: ActionState) {
+  return safe(async () => {
+    const { user } = await requireStaff();
+    const [u] = await db.select().from(users).where(eq(users.id, userId));
+    if (!u) return { error: "User not found" };
+    if (u.platformRole !== "none") return { error: "One Digital staff use reset links, not temporary passwords" };
+    const password = await issueTempPassword(u.id);
+    await revokeSessions(u.id);
+    await adminLog("temp_password_issued", { actorId: user.id, targetUserId: u.id });
+    const [m] = await db.select({ name: businesses.name }).from(memberships).innerJoin(businesses, eq(businesses.id, memberships.businessId)).where(eq(memberships.userId, u.id)).limit(1);
+    return { ok: "New temporary password made. Their old password no longer works.", welcome: await welcomeMessage({ name: u.name, email: u.email, password, businessName: m?.name ?? "your company", phone: u.phone }) };
   });
 }
 

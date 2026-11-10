@@ -8,6 +8,7 @@ const items = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/companies", label: "Companies" },
   { href: "/admin/users", label: "People" },
+  { href: "/admin/support", label: "Support" },
   { href: "/admin/updates", label: "Updates" },
   { href: "/admin/security", label: "Security" },
   { href: "/admin/settings", label: "Settings" },

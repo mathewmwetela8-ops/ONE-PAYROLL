@@ -63,3 +63,6 @@ export default async function SignupPage() {
     </>
   );
 }
+
+// Reads platform settings from the database on every visit (and lets the image build without one).
+export const dynamic = "force-dynamic";

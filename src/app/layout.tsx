@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { PwaRegister } from "@/components/pwa";
 
 const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"] });
 
@@ -15,7 +16,9 @@ export const metadata: Metadata = {
     locale: "en_ZM",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "OnePayroll: payroll for Zambian businesses" }],
   },
-  icons: { icon: "/onepayroll-favicon-32.png", apple: "/icon-192.png" },
+  icons: { icon: "/onepayroll-favicon-32.png", apple: "/icon-180.png" },
+  appleWebApp: { capable: true, title: "OnePayroll", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = { themeColor: "#2FCB74", width: "device-width", initialScale: 1 };
@@ -23,7 +26,10 @@ export const viewport: Viewport = { themeColor: "#2FCB74", width: "device-width"
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+      <body className="min-h-full flex flex-col font-sans">
+        {children}
+        <PwaRegister />
+      </body>
     </html>
   );
 }

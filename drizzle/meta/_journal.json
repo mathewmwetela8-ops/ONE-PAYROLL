@@ -29,6 +29,13 @@
       "when": 1793041653012,
       "tag": "0003_admin_security",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794333216051,
+      "tag": "0004_support_and_temp_passwords",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLog, memberships, users } from "@/db/schema";
+import { AccessChoice } from "@/components/access-choice";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/accounts";
@@ -10,7 +12,7 @@ import { PASSWORD_HINT } from "@/lib/security/password";
 import { AutomationFields } from "@/components/automation-fields";
 import { requireBusiness } from "@/lib/auth";
 import { channelSetup } from "@/lib/delivery";
-import { changePassword, changePin, invitePerson, removePerson, saveAutomation, saveBusiness, signOutOthers } from "./actions";
+import { changePassword, changePin, invitePerson, removePerson, resetTeamPassword, saveAutomation, saveBusiness, saveSupportAccess, signOutOthers } from "./actions";
 
 export const metadata = { title: "Settings" };
 
@@ -123,7 +125,7 @@ export default async function SettingsPage() {
           <Card title="Team">
             <ul className="divide-y divide-line text-sm">
               {team.map((t) => (
-                <li key={t.user.id} className="flex items-center justify-between gap-2 py-2">
+                <li key={t.user.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <div className="truncate font-bold">
                       {t.user.name}
@@ -131,7 +133,7 @@ export default async function SettingsPage() {
                     </div>
                     <div className="truncate text-xs text-muted">
                       {t.user.email}
-                      {t.user.mustSetPassword && " · invited, not signed in yet"}
+                      {(t.user.mustSetPassword || t.user.mustChangePassword) && " · invited, not signed in yet"}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -142,6 +144,11 @@ export default async function SettingsPage() {
                       </form>
                     )}
                   </div>
+                  {membership.role === "owner" && t.user.id !== user.id && (
+                    <ActionForm action={resetTeamPassword.bind(null, t.user.id)} className="w-full">
+                      <button className="text-xs font-bold text-brand-dark underline">Forgot their password? Make a new temporary one</button>
+                    </ActionForm>
+                  )}
                 </li>
               ))}
             </ul>
@@ -152,10 +159,10 @@ export default async function SettingsPage() {
                   <Field label="Name">
                     <Input name="name" required />
                   </Field>
-                  <Field label="Email" hint="Their login. We email them a link to choose a password.">
+                  <Field label="Email" hint="This is their login name.">
                     <Input name="email" type="email" required />
                   </Field>
-                  <Field label="Phone" hint="Optional. The link also goes by SMS.">
+                  <Field label="Phone" hint="For sending their login on WhatsApp or SMS.">
                     <Input name="phone" type="tel" placeholder="097 123 4567" />
                   </Field>
                   <Field label="What they can do">
@@ -165,13 +172,33 @@ export default async function SettingsPage() {
                       <option value="owner">Owner: everything, including the team</option>
                     </Select>
                   </Field>
-                  <SubmitButton className="w-full" pendingText="Sending invite…">
-                    Send invite
+                  <AccessChoice />
+                  <SubmitButton className="w-full" pendingText="Adding…">
+                    Add and make their login
                   </SubmitButton>
                 </ActionForm>
               </details>
             )}
           </Card>
+          {membership.role === "owner" && (
+            <Card title="Help from One Digital">
+              <ActionForm action={saveSupportAccess} className="space-y-3">
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="supportAccess" defaultChecked={b.supportAccess} className="mt-0.5 h-5 w-5 accent-brand" />
+                  <span>
+                    Let One Digital support view my account to help me
+                    <span className="block text-xs text-muted">They can look but not change anything. Every visit shows in your activity log.</span>
+                  </span>
+                </label>
+                <SubmitButton variant="ghost" className="w-full">
+                  Save
+                </SubmitButton>
+              </ActionForm>
+              <Link href="/app/help" className="mt-3 block text-sm font-bold text-brand-dark underline">
+                Report a problem or ask a question →
+              </Link>
+            </Card>
+          )}
           <Card title="Approval PIN">
             <ActionForm action={changePin} className="space-y-3">
               {membership.approvalPinHash ? (

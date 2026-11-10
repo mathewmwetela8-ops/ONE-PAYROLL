@@ -35,6 +35,9 @@ export const users = pgTable("users", {
     .default("none"),
   /** Set on accounts created for someone else: they choose their own password from the emailed link. */
   mustSetPassword: boolean("must_set_password").notNull().default(false),
+  /** Given a temporary password by One Digital or their owner: they must choose their own at first login. */
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
+  tempPasswordExpiresAt: timestamp("temp_password_expires_at", { withTimezone: true }),
   disabled: boolean("disabled").notNull().default(false),
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
@@ -86,6 +89,8 @@ export const businesses = pgTable("businesses", {
   maxUsers: integer("max_users"),
   /** Features switched on or off for this company by One Digital, e.g. { "mobile-payouts": true }. */
   features: jsonb("features").$type<Record<string, boolean>>().notNull().default({}),
+  /** The owner lets One Digital support open the company read-only to help. Every visit is logged. */
+  supportAccess: boolean("support_access").notNull().default(true),
   /** Notes for One Digital staff only. */
   adminNotes: text("admin_notes"),
   createdBy: uuid("created_by"),
@@ -401,6 +406,53 @@ export const messages = pgTable(
   (t) => [index("messages_business_idx").on(t.businessId, t.createdAt)],
 );
 
+/** Problems, questions and ideas reported from inside the app, answered by One Digital support. */
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: id(),
+    number: integer("number").generatedAlwaysAsIdentity({ startWith: 1001 }).notNull(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    subject: text("subject").notNull(),
+    category: text("category", { enum: ["problem", "question", "idea", "billing"] })
+      .notNull()
+      .default("problem"),
+    urgent: boolean("urgent").notNull().default(false),
+    /** open: waiting for One Digital. answered: waiting for the customer. closed: done. */
+    status: text("status", { enum: ["open", "answered", "closed"] })
+      .notNull()
+      .default("open"),
+    pageUrl: text("page_url"),
+    appVersion: text("app_version"),
+    userAgent: text("user_agent"),
+    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tickets_business_idx").on(t.businessId, t.updatedAt), index("tickets_status_idx").on(t.status, t.updatedAt)],
+);
+
+export const ticketMessages = pgTable(
+  "ticket_messages",
+  {
+    id: id(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    fromStaff: boolean("from_staff").notNull().default(false),
+    /** Staff-only notes are never shown to the customer. */
+    internal: boolean("internal").notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ticket_messages_ticket_idx").on(t.ticketId, t.createdAt)],
+);
+
+export type SupportTicket = typeof supportTickets.$inferSelect;
 export type Business = typeof businesses.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Release = typeof releases.$inferSelect;

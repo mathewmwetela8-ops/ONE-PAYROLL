@@ -3,13 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { adminAudit, businesses, memberships, payRuns, users, workers } from "@/db/schema";
+import { AccessChoice } from "@/components/access-choice";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, buttonClass, Card, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { ROLE_LABEL } from "@/lib/accounts";
 import { requireStaff } from "@/lib/auth";
 import { FEATURES, hasFeature } from "@/lib/features";
 import { limitsFor, PLANS } from "@/lib/plans";
-import { addCompanyUser, changeCompanyRole, removeCompanyUser, setCompanyStatus, updateCompany } from "../../actions";
+import { addCompanyUser, openSupportView, changeCompanyRole, removeCompanyUser, setCompanyStatus, updateCompany } from "../../actions";
 import { actionLabel, ago, STATUS_TONE } from "../../format";
 
 export const metadata = { title: "Company" };
@@ -21,7 +22,7 @@ export default async function Company({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string; sent?: string; link?: string }>;
+  searchParams: Promise<{ created?: string; sent?: string; link?: string; noaccess?: string }>;
 }) {
   await requireStaff();
   const { id } = await params;
@@ -59,8 +60,26 @@ export default async function Company({
             <span>· joined {ago(b.createdAt)}</span>
           </span>
         }
-        action={<Link href="/admin/companies" className="text-sm font-bold text-brand-dark">All companies</Link>}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={`/admin/support?company=${id}`} className="text-sm font-bold text-brand-dark">
+              Support tickets
+            </Link>
+            {b.supportAccess ? (
+              <form action={openSupportView.bind(null, id)}>
+                <button className={buttonClass("dark", "min-h-9 px-3 text-xs")}>Open their account (view only)</button>
+              </form>
+            ) : (
+              <span className="text-xs text-muted">The owner has switched support viewing off</span>
+            )}
+          </div>
+        }
       />
+      {sp.noaccess && (
+        <p className="mb-4 rounded-2xl bg-sun/30 px-4 py-3 text-sm font-semibold">
+          The owner has switched off support viewing in their settings. Ask them to switch it on, or to share their screen.
+        </p>
+      )}
       {sp.created && (
         <div role="status" className="mb-4 rounded-2xl bg-brand/15 px-4 py-3 text-sm">
           <p className="font-bold">Company created. {sp.sent}.</p>
@@ -187,10 +206,8 @@ export default async function Company({
                     </Select>
                   </Field>
                 </div>
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input type="checkbox" name="sms" className="h-5 w-5 accent-brand" /> Also send the link by SMS
-                </label>
-                <SubmitButton pendingText="Adding…">Add and send login</SubmitButton>
+                <AccessChoice />
+                <SubmitButton pendingText="Adding…">Add and make login</SubmitButton>
               </ActionForm>
             </details>
           </Card>
