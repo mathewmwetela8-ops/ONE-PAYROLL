@@ -3,31 +3,34 @@
 The full step-by-step launch guide (accounts to open, providers, costs) is kept as a separate document.
 This file is the short technical version.
 
-## One server with Docker (recommended to start)
+## One server, one command (recommended)
 
 A small cloud server (2 vCPU, 4 GB RAM, Ubuntu 24.04) runs everything: the app, PostgreSQL,
-nightly backups and HTTPS through Caddy.
+nightly backups and HTTPS through Caddy. Point your domain's DNS `A` record at the server first.
 
 ```sh
-git clone https://github.com/mathewmwetela8-ops/ONE-PAYROLL.git onepayroll && cd onepayroll
-cp .env.example .env            # fill in APP_URL, APP_SECRET, POSTGRES_PASSWORD, DOMAIN, ADMIN_EMAIL
-docker compose up -d --build
-docker compose logs app | grep "first admin"   # the one-time link for the first superadmin
+git clone https://github.com/mathewmwetela8-ops/one-payroll.git onepayroll && cd onepayroll
+sudo ./deploy/install.sh app.yourdomain.co.zm you@yourdomain.co.zm
 ```
 
-Point the domain's DNS `A` record at the server before starting, so Caddy can get a certificate.
+The installer sets up Docker and the firewall, writes `.env` with random secrets, builds and starts
+everything, and prints a one-time link for the first One Digital admin. Open it, set a password,
+then scan the QR code with an authenticator app. The admin panel is at `/admin`.
 
-On start the app applies database migrations, then (when `ADMIN_EMAIL` is set and no superadmin
-exists) creates the first superadmin and prints a one-time link valid for 24 hours. Open it, set a
-password, then scan the QR code with an authenticator app. The admin panel is at `/admin`.
+Add email afterwards (`SMTP_URL`, `EMAIL_FROM`), plus `SUPPORT_WHATSAPP` and any SMS keys, with
+`nano .env` and then `docker compose up -d app`.
+
+To do it by hand instead: `cp .env.example .env`, fill it in, `docker compose up -d --build`, then
+`docker compose logs app | grep "first admin"` for the link.
 
 ## Updating
 
 ```sh
-git pull && docker compose up -d --build app
+sudo ./deploy/update.sh
 ```
 
-Migrations run automatically. Anyone with the app open sees "A new version is ready" and refreshes.
+It backs up the database, pulls the latest code, rebuilds and checks the app is healthy. Migrations
+run automatically. Only deploy a version with a green tick on GitHub (Actions runs every test). Anyone with the app open sees "A new version is ready" and refreshes.
 Write a note for customers in Admin → Updates.
 
 ## Other hosts
