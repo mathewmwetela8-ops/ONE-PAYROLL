@@ -168,7 +168,7 @@ function isoDate(v: string): string | null {
   throw new Error(`Start date "${v}" should look like 2026-01-31 or 31/01/2026`);
 }
 
-/** "CHANDA MACLEAN" and "chanda maclean" become "Chanda Maclean"; mixed case like "ZVEC Cars" is kept. */
+/** "MWILA BANDA" and "mwila banda" become "Mwila Banda"; mixed case like "ABC Motors" is kept. */
 const title = (s: string) =>
   s === s.toUpperCase() || s === s.toLowerCase() ? s.toLowerCase().replace(/(^|[\s'(-])\p{L}/gu, (m) => m.toUpperCase()) : s;
 

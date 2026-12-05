@@ -63,7 +63,7 @@ describe("password rules", () => {
     expect(passwordProblem("short")).toMatch(/10 characters/);
     expect(passwordProblem("password123")).toBeTruthy();
     expect(passwordProblem("aaaaaaaaaaaa")).toBeTruthy();
-    expect(passwordProblem("mathew.banda@zvec.zm!", { email: "mathew.banda@zvec.zm" })).toBeTruthy();
+    expect(passwordProblem("chola.banda@example.zm!", { email: "chola.banda@example.zm" })).toBeTruthy();
     expect(passwordProblem("Chanda Mulenga 2026", { name: "Chanda Mulenga" })).toBeTruthy();
   });
   it("accepts a sentence", () => {

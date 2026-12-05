@@ -1,0 +1,41 @@
+# Checks every push and pull request: lint, type-check, the full test suite against a real
+# PostgreSQL, and a production build. A red cross on GitHub means don't deploy that version.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: onepayroll
+          POSTGRES_PASSWORD: onepayroll
+          POSTGRES_DB: onepayroll_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U onepayroll" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://onepayroll:onepayroll@localhost:5432/onepayroll_test
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg GIT_SHA=${GITHUB_SHA::12} -t onepayroll:ci .

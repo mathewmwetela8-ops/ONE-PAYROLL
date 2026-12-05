@@ -23,7 +23,7 @@ export const ZM_RULES: RuleSet[] = [
   {
     id: "zm-2026",
     effectiveFrom: "2026-01-01",
-    source: "2026 rates as provided by Mathew Mwetela; pending accountant sign-off",
+    source: "2026 rates as provided by One Digital; pending accountant sign-off",
     paye: {
       monthlyBands: [
         { upTo: 510000, rate: 0 },

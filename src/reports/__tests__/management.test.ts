@@ -17,7 +17,7 @@ const run = (reference: string, status: string) => ({
   payDate: "25 October 2026",
   status,
 });
-const base = { business: { name: "ZVEC Group" }, month: "2026-10", monthLabel: "October 2026", due: "10 November 2026" };
+const base = { business: { name: "Sample Group" }, month: "2026-10", monthLabel: "October 2026", due: "10 November 2026" };
 
 describe("managementPack", () => {
   const lines = [

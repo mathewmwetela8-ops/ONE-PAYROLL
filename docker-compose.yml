@@ -1,10 +1,13 @@
 # One server running everything: the app, its database, nightly backups and HTTPS.
-#   1. Copy .env.example to .env and fill it in (at least APP_URL, APP_SECRET, POSTGRES_PASSWORD, DOMAIN).
-#   2. Point your domain's DNS A record at this server.
-#   3. docker compose up -d --build
+#   Easiest: sudo ./deploy/install.sh app.yourdomain.co.zm you@yourdomain.co.zm (does all of this).
+#   By hand: copy .env.example to .env and fill it in, point the domain's DNS A record here, then
+#   docker compose up -d --build
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
     env_file: .env
     environment:
