@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BottomNav, TopNav } from "@/components/nav";
 import { BrandLockup, buttonClass } from "@/components/ui";
+import { AppSearch } from "@/components/app-search";
 import { VersionWatch } from "@/components/version-watch";
 import { requireBusiness } from "@/lib/auth";
 import { unreadReleases } from "@/lib/releases";
@@ -9,7 +10,7 @@ import { dismissUpdates } from "./updates/actions";
 import { exitSupportView } from "../admin/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { business, user, support } = await requireBusiness();
+  const { business, user, support, membership } = await requireBusiness();
   const news = support ? [] : await unreadReleases(business.id, user.id);
   return (
     <div className="flex min-h-screen flex-col">
@@ -19,7 +20,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <BrandLockup />
           </Link>
           <TopNav />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <AppSearch role={membership.role} />
             <Link
               href="/app/settings"
               className={buttonClass("ghost", "min-h-9 min-w-0 px-3 text-xs")}
@@ -28,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="hidden max-w-40 truncate sm:inline">{business.name}</span>
               <span className="sm:hidden">Settings</span>
             </Link>
-            <Link href="/app/help" className="whitespace-nowrap rounded-lg px-2 py-1 text-sm font-bold text-forest hover:bg-white/30" title="Report a problem or ask One Digital">
+            <Link href="/app/help" className="hidden whitespace-nowrap rounded-lg px-2 py-1 sm:inline text-sm font-bold text-forest hover:bg-white/30" title="Report a problem or ask One Digital">
               Help
             </Link>
             <form action={logout}>

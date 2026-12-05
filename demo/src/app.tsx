@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { SearchBar } from "../../src/components/search";
+import { rankWorkers, type SearchHit } from "../../src/lib/search";
 import {
   addDays,
   bankBulkFile,
@@ -303,8 +305,36 @@ const HASHES: Record<string, View> = {
 };
 const hashFor = (v: View) => Object.entries(HASHES).find(([, x]) => x.name === v.name)?.[0];
 
+// Search in the test drive works on the sample data in this browser, with the same ranking as the app.
+const DEMO_HIDE = ["/app/help", "/app/updates"];
+function viewForHref(href: string): View {
+  const [path, query = ""] = href.split("?");
+  const parts = path.split("/").filter(Boolean).slice(1);
+  const [a, b] = parts;
+  if (a === "workers") {
+    if (b === "new") return { name: "workerNew", type: query.includes("casual") ? "casual" : undefined };
+    if (b === "import") return { name: "workerImport" };
+    if (b) return { name: "worker", id: b };
+    return { name: "workers", former: query.includes("former") };
+  }
+  if (a === "runs") return b === "new" ? { name: "runNew", kind: "monthly" } : b ? { name: "run", id: b } : { name: "runs" };
+  if (a === "register") return { name: "register" };
+  if (a === "returns") return { name: "returns" };
+  if (a === "reports") return { name: "reports" };
+  if (a === "settings") return { name: "settings" };
+  return { name: "home" };
+}
+
 export function App() {
   const [s, setS] = useState<State>(() => load());
+  const { workers: allWorkers, runs: allRuns } = s;
+  const demoFind = useCallback(async (q: string): Promise<SearchHit[]> => {
+    const hits = rankWorkers(allWorkers, q, 8);
+    const term = q.trim().toLowerCase();
+    for (const r of allRuns.filter((r) => r.reference.toLowerCase().includes(term)).slice(0, 3))
+      hits.push({ kind: "run", id: r.id, title: r.reference, sub: `Pay run · ${r.payDate} · ${r.status}`, href: `/app/runs/${r.id}`, match: null });
+    return hits;
+  }, [allWorkers, allRuns]);
   const [view, setView] = useState<View>(() => HASHES[location.hash.slice(1)] ?? { name: "home" });
   const [, force] = useState(0);
 
@@ -370,10 +400,13 @@ export function App() {
               </button>
             ))}
           </nav>
+          <div className="flex items-center gap-2">
+          <SearchBar find={demoFind} go={(href) => go(viewForHref(href))} hide={DEMO_HIDE} role="owner" />
           <button onClick={() => go({ name: "settings" })} className="btn btn-ghost min-h-9 min-w-0 px-3 text-xs">
             <span className="hidden max-w-40 truncate sm:inline">{s.business.name}</span>
             <span className="sm:hidden">Settings</span>
           </button>
+          </div>
         </div>
         <div className="h-1.5 bg-gradient-to-r from-sun via-[#ffe07a] to-sun" />
       </header>
