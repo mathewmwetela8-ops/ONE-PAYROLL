@@ -185,7 +185,7 @@ function useFileOffer() {
             Close
           </Button>
         </div>
-        <p className="mb-2 text-xs text-muted">Copy this into Excel or your wallet's bulk upload.</p>
+        <p className="mb-2 text-xs text-muted">Copy this into Excel or your wallet&apos;s bulk upload.</p>
         <textarea
           readOnly
           value={shown.data}
@@ -574,7 +574,7 @@ function Home({ ctx }: { ctx: Ctx }) {
           value={casuals.length}
           sub={
             <>
-              {present} on today's register · <Money n={owedThisWeek} /> owed
+              {present} on today&apos;s register · <Money n={owedThisWeek} /> owed
             </>
           }
         />
