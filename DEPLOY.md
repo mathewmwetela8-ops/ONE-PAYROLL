@@ -9,7 +9,7 @@ A small cloud server (2 vCPU, 4 GB RAM, Ubuntu 24.04) runs everything: the app, 
 nightly backups and HTTPS through Caddy. Point your domain's DNS `A` record at the server first.
 
 ```sh
-git clone https://github.com/mathewmwetela8-ops/one-payroll.git onepayroll && cd onepayroll
+git clone https://github.com/mathewmwetela8-ops/ONE-PAYROLL.git onepayroll && cd onepayroll
 sudo ./deploy/install.sh app.yourdomain.co.zm you@yourdomain.co.zm
 ```
 
