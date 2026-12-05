@@ -58,7 +58,8 @@ else
   chmod 600 .env
   echo "Saved. Add email (SMTP_URL), SUPPORT_WHATSAPP and SMS keys later with: nano .env"
 fi
-. ./.env
+getenv() { grep -m1 "^$1=" .env | cut -d= -f2- | tr -d '"'; }
+DOMAIN="$(getenv DOMAIN)"; ADMIN_EMAIL="$(getenv ADMIN_EMAIL)"
 
 say "Checking that $DOMAIN points to this server"
 ME="$(curl -fsS4 https://api.ipify.org || true)"
